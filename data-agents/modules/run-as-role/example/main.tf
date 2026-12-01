@@ -10,5 +10,7 @@ module "run_as" {
 
   agent_key               = "s3-reader"
   universal_exec_role_arn = "arn:aws:iam::123456789012:role/dpa/us-west-2/dpa-us-west-2-universal-exec"
-  policy_arns             = ["arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"]
+  managed_policy_arns = {
+    s3_read_only = "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"
+  }
 }

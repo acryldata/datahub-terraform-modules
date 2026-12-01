@@ -34,7 +34,9 @@ module "run_as_s3_reader" {
 
   agent_key               = "s3-reader"
   universal_exec_role_arn = module.data_agents.universal_exec_role_arn
-  policy_json             = data.aws_iam_policy_document.s3_reader.json
+  inline_policies = {
+    s3-reader = data.aws_iam_policy_document.s3_reader.json
+  }
 }
 
 data "aws_iam_policy_document" "s3_reader" {

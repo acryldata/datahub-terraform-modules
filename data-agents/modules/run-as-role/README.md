@@ -2,7 +2,7 @@
 
 A per-agent **run-as role** for DataHub Data Agents. The universal runtime (see [the data-agents module](../..)) runs every agent with one execution role. For an agent that needs an AWS identity of its own, for example to read one of your S3 buckets, create a run-as role with this module and set it as the agent's "Run as role" in DataHub. At the start of each of that agent's sessions, the runtime assumes the role and the agent uses its credentials.
 
-You decide what the role can do: pass `policy_json` and/or `policy_arns`. Optionally cap it with `permissions_boundary_arn`.
+You decide what the role can do: pass `inline_policies` and/or `managed_policy_arns`. Optionally cap it with a permissions boundary of your own (`permissions_boundary_arn`); don't use the foundation's agent boundary, which allows no access to your data.
 
 ## Trust policy
 
@@ -30,7 +30,9 @@ For agent `s3-reader`, the role trusts:
 - **`aws:AgentCoreRuntimeSourceSid` StringLike `<agent_key>.*`:** AgentCore sets this key to the runtime session id of the calling session. DataHub starts every session of an agent with the id `<agent_key>.<id>`, so only that agent's sessions match. A session of another agent is denied.
 - **`sts:RoleSessionName` equals `${aws:AgentCoreRuntimeSourceSid}`:** the role session must be named after the runtime session. Your CloudTrail then shows `assumed-role/<role>/<agent_key>.<id>` for everything the agent does, so each action traces to one run.
 
-The role lives under `/<prefix>/<region>/run-as/`, the only path the universal execution role may assume roles from. The module reads the prefix and region from `universal_exec_role_arn`. Its maximum session is one hour, the AWS limit for a role assumed from another role session; the runtime refreshes the credentials before they expire.
+Because the runtime session id is also the role session name, `<agent_key>.<id>` must fit in 64 characters, the AWS limit for a role session name.
+
+The role is named `<prefix>-<region>-run-as-<agent_key>` unless you set `name`, and lives under `/<prefix>/<region>/run-as/`, the only path the universal execution role may assume roles from. The module reads the prefix and region from `universal_exec_role_arn`. Its maximum session is one hour, the AWS limit for a role assumed from another role session; the runtime refreshes the credentials before they expire.
 
 ## Usage
 
@@ -40,7 +42,9 @@ module "run_as_s3_reader" {
 
   agent_key               = "s3-reader"
   universal_exec_role_arn = module.data_agents.universal_exec_role_arn
-  policy_json             = data.aws_iam_policy_document.s3_reader.json
+  inline_policies = {
+    s3-reader = data.aws_iam_policy_document.s3_reader.json
+  }
 }
 ```
 
@@ -78,10 +82,10 @@ No modules.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_agent_key"></a> [agent\_key](#input\_agent\_key) | Key of the DataHub agent that may use this role, as shown in the agent's settings in DataHub. Only runtime sessions of this agent (session ids "<agent\_key>.<id>") can assume the role. | `string` | n/a | yes |
-| <a name="input_name"></a> [name](#input\_name) | Name of the role. Defaults to "<prefix>-<region>-<agent\_key>". IAM role names are unique per account and at most 64 characters. | `string` | `null` | no |
-| <a name="input_permissions_boundary_arn"></a> [permissions\_boundary\_arn](#input\_permissions\_boundary\_arn) | Optional permissions boundary for the role, e.g. the data-agents module's agent\_exec\_boundary\_arn output or one of your own. | `string` | `null` | no |
-| <a name="input_policy_arns"></a> [policy\_arns](#input\_policy\_arns) | Managed policy ARNs to attach to the role. | `list(string)` | `[]` | no |
-| <a name="input_policy_json"></a> [policy\_json](#input\_policy\_json) | Inline permissions policy (JSON) for what this agent may do as this role, e.g. read one S3 bucket. Leave null to attach only managed policies. | `string` | `null` | no |
+| <a name="input_inline_policies"></a> [inline\_policies](#input\_inline\_policies) | Inline permissions policies for what this agent may do as this role, e.g. read one S3 bucket: a map of policy name to policy JSON. Keys must be known at plan time; values may come from resources created in the same apply. | `map(string)` | `{}` | no |
+| <a name="input_managed_policy_arns"></a> [managed\_policy\_arns](#input\_managed\_policy\_arns) | Managed policies to attach to the role: a map of any static key to policy ARN. Keys must be known at plan time; values may come from resources created in the same apply. | `map(string)` | `{}` | no |
+| <a name="input_name"></a> [name](#input\_name) | Name of the role. Defaults to "<prefix>-<region>-run-as-<agent\_key>". IAM role names are unique per account and at most 64 characters. | `string` | `null` | no |
+| <a name="input_permissions_boundary_arn"></a> [permissions\_boundary\_arn](#input\_permissions\_boundary\_arn) | Optional permissions boundary of your own for the role. Don't use the foundation's agent boundary: it allows no access to your data, so it would cancel what the role is for. | `string` | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags for the role. | `map(string)` | `{}` | no |
 | <a name="input_universal_exec_role_arn"></a> [universal\_exec\_role\_arn](#input\_universal\_exec\_role\_arn) | ARN of the universal runtime's execution role: the data-agents module's universal\_exec\_role\_arn output. | `string` | n/a | yes |
 

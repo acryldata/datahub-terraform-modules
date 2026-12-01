@@ -9,7 +9,9 @@ locals {
 
   # The universal execution role may assume only roles under this path.
   path = "/${local.exec_role.prefix}/${local.exec_role.region}/run-as/"
-  name = coalesce(var.name, "${local.exec_role.prefix}-${local.exec_role.region}-${var.agent_key}")
+  # "run-as-" keeps agent keys such as "deployer" from colliding with the
+  # foundation's own role names, which are unique per account whatever the path.
+  name = coalesce(var.name, "${local.exec_role.prefix}-${local.exec_role.region}-run-as-${var.agent_key}")
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -24,7 +26,8 @@ data "aws_iam_policy_document" "trust" {
     }
 
     # The AgentCore runtime session id, which DataHub sets to "<agent_key>.<id>".
-    # Only sessions of this agent match.
+    # Only sessions of this agent match. The id is also the role session name below,
+    # which AWS caps at 64 characters.
     condition {
       test     = "StringLike"
       variable = "aws:AgentCoreRuntimeSourceSid"
@@ -61,15 +64,15 @@ resource "aws_iam_role" "this" {
 }
 
 resource "aws_iam_role_policy" "this" {
-  count = var.policy_json == null ? 0 : 1
+  for_each = var.inline_policies
 
-  name   = "run-as"
+  name   = each.key
   role   = aws_iam_role.this.id
-  policy = var.policy_json
+  policy = each.value
 }
 
 resource "aws_iam_role_policy_attachment" "this" {
-  for_each = toset(var.policy_arns)
+  for_each = var.managed_policy_arns
 
   role       = aws_iam_role.this.name
   policy_arn = each.value

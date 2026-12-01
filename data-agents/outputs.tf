@@ -41,7 +41,7 @@ output "universal_exec_role_arn" {
 }
 
 output "agent_exec_boundary_arn" {
-  description = "ARN of the agent permissions boundary. Optionally attach it to run-as roles."
+  description = "ARN of the agent permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data."
   value       = local.agent_exec_boundary_arn
   # Known at plan time. Waits for the stack, so dependants are created after it.
   depends_on = [aws_cloudformation_stack.foundation]

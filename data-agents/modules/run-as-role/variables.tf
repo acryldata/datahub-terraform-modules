@@ -20,25 +20,25 @@ variable "universal_exec_role_arn" {
 }
 
 variable "name" {
-  description = "Name of the role. Defaults to \"<prefix>-<region>-<agent_key>\". IAM role names are unique per account and at most 64 characters."
+  description = "Name of the role. Defaults to \"<prefix>-<region>-run-as-<agent_key>\". IAM role names are unique per account and at most 64 characters."
   type        = string
   default     = null
 }
 
-variable "policy_json" {
-  description = "Inline permissions policy (JSON) for what this agent may do as this role, e.g. read one S3 bucket. Leave null to attach only managed policies."
-  type        = string
-  default     = null
+variable "inline_policies" {
+  description = "Inline permissions policies for what this agent may do as this role, e.g. read one S3 bucket: a map of policy name to policy JSON. Keys must be known at plan time; values may come from resources created in the same apply."
+  type        = map(string)
+  default     = {}
 }
 
-variable "policy_arns" {
-  description = "Managed policy ARNs to attach to the role."
-  type        = list(string)
-  default     = []
+variable "managed_policy_arns" {
+  description = "Managed policies to attach to the role: a map of any static key to policy ARN. Keys must be known at plan time; values may come from resources created in the same apply."
+  type        = map(string)
+  default     = {}
 }
 
 variable "permissions_boundary_arn" {
-  description = "Optional permissions boundary for the role, e.g. the data-agents module's agent_exec_boundary_arn output or one of your own."
+  description = "Optional permissions boundary of your own for the role. Don't use the foundation's agent boundary: it allows no access to your data, so it would cancel what the role is for."
   type        = string
   default     = null
 }

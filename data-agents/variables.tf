@@ -126,6 +126,12 @@ variable "tags" {
   description = "Tags for the stack. CloudFormation propagates them to the resources it creates."
   type        = map(string)
   default     = {}
+
+  validation {
+    # dpa: keys carry the foundation's own markers and tenant isolation (ABAC).
+    condition     = alltrue([for k in keys(var.tags) : !startswith(k, "dpa:")])
+    error_message = "tags must not use keys starting with \"dpa:\"; the foundation sets those itself."
+  }
 }
 
 variable "timeouts" {
