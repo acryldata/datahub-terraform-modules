@@ -1,0 +1,95 @@
+# data-agents/modules/run-as-role
+
+A per-agent **run-as role** for DataHub Data Agents. The universal runtime (see [the data-agents module](../..)) runs every agent with one execution role. For an agent that needs an AWS identity of its own, for example to read one of your S3 buckets, create a run-as role with this module and set it as the agent's "Run as role" in DataHub. At the start of each of that agent's sessions, the runtime assumes the role and the agent uses its credentials.
+
+You decide what the role can do: pass `policy_json` and/or `policy_arns`. Optionally cap it with `permissions_boundary_arn`.
+
+## Trust policy
+
+For agent `s3-reader`, the role trusts:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UniversalRuntimeSessionsOfThisAgent",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::<account>:role/dpa/<region>/dpa-<region>-universal-exec" },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringLike":   { "aws:AgentCoreRuntimeSourceSid": "s3-reader.*" },
+        "StringEquals": { "sts:RoleSessionName": "${aws:AgentCoreRuntimeSourceSid}" }
+      }
+    }
+  ]
+}
+```
+
+- **Principal:** only the universal runtime's execution role.
+- **`aws:AgentCoreRuntimeSourceSid` StringLike `<agent_key>.*`:** AgentCore sets this key to the runtime session id of the calling session. DataHub starts every session of an agent with the id `<agent_key>.<id>`, so only that agent's sessions match. A session of another agent is denied.
+- **`sts:RoleSessionName` equals `${aws:AgentCoreRuntimeSourceSid}`:** the role session must be named after the runtime session. Your CloudTrail then shows `assumed-role/<role>/<agent_key>.<id>` for everything the agent does, so each action traces to one run.
+
+The role lives under `/<prefix>/<region>/run-as/`, the only path the universal execution role may assume roles from. The module reads the prefix and region from `universal_exec_role_arn`. Its maximum session is one hour, the AWS limit for a role assumed from another role session; the runtime refreshes the credentials before they expire.
+
+## Usage
+
+```hcl
+module "run_as_s3_reader" {
+  source = "github.com/acryldata/datahub-terraform-modules//data-agents/modules/run-as-role?ref=<tag>"
+
+  agent_key               = "s3-reader"
+  universal_exec_role_arn = module.data_agents.universal_exec_role_arn
+  policy_json             = data.aws_iam_policy_document.s3_reader.json
+}
+```
+
+If you installed the foundation with the CloudFormation quick-create link, take `universal_exec_role_arn` from the stack's `UniversalExecRoleArn` output; see [example/](example).
+
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+|------|---------|
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.0 |
+
+## Providers
+
+| Name | Version |
+|------|---------|
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.74.0 |
+
+## Modules
+
+No modules.
+
+## Resources
+
+| Name | Type |
+|------|------|
+| [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy_attachment.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
+| [aws_iam_policy_document.trust](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+|------|-------------|------|---------|:--------:|
+| <a name="input_agent_key"></a> [agent\_key](#input\_agent\_key) | Key of the DataHub agent that may use this role, as shown in the agent's settings in DataHub. Only runtime sessions of this agent (session ids "<agent\_key>.<id>") can assume the role. | `string` | n/a | yes |
+| <a name="input_name"></a> [name](#input\_name) | Name of the role. Defaults to "<prefix>-<region>-<agent\_key>". IAM role names are unique per account and at most 64 characters. | `string` | `null` | no |
+| <a name="input_permissions_boundary_arn"></a> [permissions\_boundary\_arn](#input\_permissions\_boundary\_arn) | Optional permissions boundary for the role, e.g. the data-agents module's agent\_exec\_boundary\_arn output or one of your own. | `string` | `null` | no |
+| <a name="input_policy_arns"></a> [policy\_arns](#input\_policy\_arns) | Managed policy ARNs to attach to the role. | `list(string)` | `[]` | no |
+| <a name="input_policy_json"></a> [policy\_json](#input\_policy\_json) | Inline permissions policy (JSON) for what this agent may do as this role, e.g. read one S3 bucket. Leave null to attach only managed policies. | `string` | `null` | no |
+| <a name="input_tags"></a> [tags](#input\_tags) | Tags for the role. | `map(string)` | `{}` | no |
+| <a name="input_universal_exec_role_arn"></a> [universal\_exec\_role\_arn](#input\_universal\_exec\_role\_arn) | ARN of the universal runtime's execution role: the data-agents module's universal\_exec\_role\_arn output. | `string` | n/a | yes |
+
+## Outputs
+
+| Name | Description |
+|------|-------------|
+| <a name="output_role_arn"></a> [role\_arn](#output\_role\_arn) | ARN of the run-as role. Paste it into the agent's "Run as role" setting in DataHub. |
+| <a name="output_role_name"></a> [role\_name](#output\_role\_name) | Name of the run-as role. |
+| <a name="output_trust_policy_json"></a> [trust\_policy\_json](#output\_trust\_policy\_json) | The role's trust policy. |
+<!-- END_TF_DOCS -->
