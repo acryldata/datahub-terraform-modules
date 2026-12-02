@@ -107,7 +107,7 @@ variable "enable_transaction_search" {
 }
 
 variable "tags" {
-  description = "Tags for the stack. CloudFormation propagates them to the resources it creates."
+  description = "Tags for the stack. CloudFormation propagates them to the resources it creates. Characters CloudFormation rejects in stack tags (anything but letters, digits, spaces and _ . : / = + - @) are dropped, here and in the provider's default tags."
   type        = map(string)
   default     = {}
 

@@ -82,6 +82,10 @@ When DataHub announces a new foundation version, bump the module `ref` to the re
 
 Leave `base_image_uri` alone unless DataHub asks you to change it. DataHub rolls the runtime's image after install; a stack update with an older digest rolls the runtime back.
 
+## Tags
+
+`tags` and the AWS provider's `default_tags` go on the stack, and CloudFormation copies them to the resources it creates. CloudFormation allows fewer characters in stack tags than AWS allows in resource tags: only letters, digits, spaces and `_ . : / = + - @`. A comma, parentheses or `&` would fail `CreateStack`, so the module drops those characters from tag keys and values; for example, `runtime, deployer` becomes `runtime deployer`. The cleaned-up value overrides the provider's default tag on the stack.
+
 ## Uninstalling
 
 `terraform destroy` deletes the stack. The two S3 buckets and the agent boundary are retained on purpose. Delete them by hand before installing again with the same `name_prefix` in the same account and region.
@@ -110,6 +114,7 @@ No modules.
 |------|------|
 | [aws_cloudformation_stack.foundation](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudformation_stack) | resource |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
+| [aws_default_tags.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/default_tags) | data source |
 | [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |
 
@@ -127,7 +132,7 @@ No modules.
 | <a name="input_network_mode"></a> [network\_mode](#input\_network\_mode) | Network mode of the universal runtime: PUBLIC, or VPC with vpc\_config. The foundation template in this release supports PUBLIC only. | `string` | `"PUBLIC"` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region to install into. Defaults to the provider's region. Install once per region; several regions can share one name\_prefix. | `string` | `null` | no |
 | <a name="input_stack_name"></a> [stack\_name](#input\_stack\_name) | Name of the CloudFormation stack. Defaults to "<name\_prefix>-agentcore-foundation". | `string` | `null` | no |
-| <a name="input_tags"></a> [tags](#input\_tags) | Tags for the stack. CloudFormation propagates them to the resources it creates. | `map(string)` | `{}` | no |
+| <a name="input_tags"></a> [tags](#input\_tags) | Tags for the stack. CloudFormation propagates them to the resources it creates. Characters CloudFormation rejects in stack tags (anything but letters, digits, spaces and \_ . : / = + - @) are dropped, here and in the provider's default tags. | `map(string)` | `{}` | no |
 | <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | DataHub tenant this account serves, as shown on DataHub's account linking page. DataHub may invoke the universal runtime only from a session tagged with this tenant. | `string` | n/a | yes |
 | <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes; AgentCore's delete handlers may take much longer. | <pre>object({<br/>    create = optional(string, "60m")<br/>    update = optional(string, "60m")<br/>    delete = optional(string, "130m")<br/>  })</pre> | `{}` | no |
 | <a name="input_vpc_config"></a> [vpc\_config](#input\_vpc\_config) | Subnets and security groups for the universal runtime when network\_mode is VPC. The subnets need a route to the AWS APIs AgentCore uses (Bedrock, ECR, CloudWatch Logs, STS) and to your DataHub instance. | <pre>object({<br/>    subnet_ids         = list(string)<br/>    security_group_ids = list(string)<br/>  })</pre> | `null` | no |

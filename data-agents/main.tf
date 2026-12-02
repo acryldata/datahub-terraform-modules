@@ -10,12 +10,25 @@ data "aws_caller_identity" "current" {}
 
 data "aws_partition" "current" {}
 
+data "aws_default_tags" "current" {}
+
 locals {
   template_body = file("${path.module}/template.yaml")
   # The template's own version (Mappings.Foundation.Version.Number), known at plan.
   template_version = regex("Foundation:\\s+Version:\\s+Number:\\s+\"([0-9]+)\"", local.template_body)[0]
   # Where DataHub publishes this same file for quick-create.
   published_template_url = "https://acryl-agentcore-foundation-templates.s3.us-west-2.amazonaws.com/v${local.template_version}/template.yaml"
+
+  # CloudFormation stack tags allow only letters, digits, spaces and _ . : / = + - @,
+  # though resource tags allow more (a comma, for example). Drop other characters
+  # from the keys and values of var.tags and the provider's default tags, so
+  # CreateStack doesn't fail. The sanitized value wins over the provider's.
+  cfn_tag_invalid = "/[^\\p{L}\\p{Z}\\p{N}_.:/=+@-]/"
+  stack_tags = {
+    for k, v in merge(data.aws_default_tags.current.tags, var.tags) :
+    replace(k, local.cfn_tag_invalid, "") => replace(v, local.cfn_tag_invalid, "")
+    if replace(k, local.cfn_tag_invalid, "") != ""
+  }
 
   stack_name = coalesce(var.stack_name, "${var.name_prefix}-agentcore-foundation")
 
@@ -67,7 +80,7 @@ resource "aws_cloudformation_stack" "foundation" {
   capabilities  = ["CAPABILITY_NAMED_IAM"]
   iam_role_arn  = var.cloudformation_role_arn
 
-  tags = var.tags
+  tags = local.stack_tags
 
   timeouts {
     create = var.timeouts.create
