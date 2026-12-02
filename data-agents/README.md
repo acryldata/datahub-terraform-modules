@@ -6,7 +6,7 @@ This is the Terraform alternative to the CloudFormation quick-create link on Dat
 
 ## What it installs
 
-The module creates one CloudFormation stack (`<name_prefix>-agentcore-foundation`) from DataHub's published foundation template. `<p>` is `name_prefix` (default `dpa`) and `<r>` is the region.
+The module creates one CloudFormation stack (`<name_prefix>-agentcore-foundation`) from the foundation template in this directory, [template.yaml](template.yaml). `<p>` is `name_prefix` (default `dpa`) and `<r>` is the region.
 
 - **Universal runtime** `<p>_universal`: an AgentCore runtime (platform V2, ARM64, `PUBLIC` network, HTTP) running DataHub's `data-agents/universal` image by digest. It runs every DataHub agent; DataHub picks the agent for each session.
 - **Endpoints** `stable` and `previous`. DataHub always invokes `stable`; `previous` keeps the last good version warm for an instant rollback.
@@ -69,7 +69,7 @@ Template version 2 creates a `PUBLIC` runtime only. `network_mode = "VPC"` with 
 
 ### Several regions or tenants
 
-- **Another region:** apply the module again with a provider (or `region`) for that region. Names include the region, so the same `name_prefix` works.
+- **Another region:** DataHub's base image is available in `us-west-2` only for now, and the runtime pulls it from its own region. Ask DataHub before installing in another region. Once the image is available there, apply the module again with a provider (or `region`) for that region and the `base_image_uri` DataHub gives you for it. Names include the region, so the same `name_prefix` works.
 - **Another tenant in the same account and region:** apply it again with another `name_prefix`. Each stack has one `external_id` and one `tenant_id`.
 
 ## Upgrading
