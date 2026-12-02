@@ -30,11 +30,12 @@ variable "tenant_id" {
 }
 
 variable "base_image_uri" {
-  description = "DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back."
+  description = "DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back. Leave null to install the foundation without the runtime (for example, before DataHub's image is available); setting it later creates the runtime, and unsetting it again deletes the runtime."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/data-agents/universal@sha256:[0-9a-f]{64}$", var.base_image_uri))
+    condition     = var.base_image_uri == null || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/data-agents/universal@sha256:[0-9a-f]{64}$", var.base_image_uri))
     error_message = "base_image_uri must be a data-agents/universal image by digest: <account>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<64 hex>."
   }
 }

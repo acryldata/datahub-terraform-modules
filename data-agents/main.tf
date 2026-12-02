@@ -35,7 +35,12 @@ locals {
 
   # Optional parameters are left out when unset, so the template's own defaults
   # apply and the module works with template versions that lack them.
+  # No base image means no universal runtime: the template then skips the
+  # runtime, its execution role, endpoints and invoke policies.
+  runtime = var.base_image_uri != null
+
   optional_parameters = {
+    BaseImageUri                = var.base_image_uri
     AgentImageRegistryAccountId = var.agent_image_registry_account_id
     NetworkMode                 = local.vpc ? var.network_mode : null
     SubnetIds                   = local.vpc ? join(",", var.vpc_config.subnet_ids) : null
@@ -48,7 +53,6 @@ locals {
       TrustedDeployerPrincipalArn = var.datahub_manager_role_arn
       ExternalId                  = var.external_id
       TenantId                    = var.tenant_id
-      BaseImageUri                = var.base_image_uri
       EnableTransactionSearch     = tostring(var.enable_transaction_search)
     },
     { for k, v in local.optional_parameters : k => v if v != null },
