@@ -74,6 +74,8 @@ When DataHub announces a new foundation version, bump the module `ref` to the re
 
 DataHub rolls the runtime's image after install, so the module ignores `base_image_uri` once the runtime exists: changing it neither rolls the runtime forward nor back. It only matters when the runtime is created.
 
+Foundation version 4 adds `catalog_trust`. Leave it at its default, `"prod"`, which changes nothing on the runtime.
+
 ## Tags
 
 `tags` and the AWS provider's `default_tags` go on every resource. IAM accepts only letters, digits, spaces and `_ . : / = + - @` in tag keys and values, so a comma, parentheses or `&` in either fails: in `tags`, at plan; in `default_tags`, at apply.
@@ -136,6 +138,7 @@ No modules.
 |------|-------------|------|---------|:--------:|
 | <a name="input_agent_image_registry_account_id"></a> [agent\_image\_registry\_account\_id](#input\_agent\_image\_registry\_account\_id) | DataHub's image registry account. The execution role and its boundary may pull its data-agents/universal image in this region. Change it only when DataHub asks; empty allows no cross-account pulls and needs base\_image\_uri unset. | `string` | `"795586375822"` | no |
 | <a name="input_base_image_uri"></a> [base\_image\_uri](#input\_base\_image\_uri) | DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role, and the module ignores changes to this value (it never rolls the image back or forward). Leave null to install the foundation without the runtime (for example, before DataHub's image is available); setting it later creates the runtime, and unsetting it again deletes the runtime. | `string` | `null` | no |
+| <a name="input_catalog_trust"></a> [catalog\_trust](#input\_catalog\_trust) | Which catalog signing keys the universal runtime trusts (UNIVERSAL\_AGENT\_CATALOG\_TRUST). Leave "prod": "staging" is for DataHub's own staging accounts, whose runtimes DataHub rolls onto its staging base image. | `string` | `"prod"` | no |
 | <a name="input_datahub_manager_role_arn"></a> [datahub\_manager\_role\_arn](#input\_datahub\_manager\_role\_arn) | ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with external\_id) and invoke the universal runtime's stable and previous endpoints. | `string` | n/a | yes |
 | <a name="input_enable_transaction_search"></a> [enable\_transaction\_search](#input\_enable\_transaction\_search) | Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it. Turning it off again doesn't reset X-Ray; see the README's Uninstalling section. | `bool` | `false` | no |
 | <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External ID DataHub presents when it assumes the deployer role, as shown on DataHub's account linking page. It identifies this account link (confused-deputy protection); it is not a secret and is visible in the role's trust policy. | `string` | n/a | yes |

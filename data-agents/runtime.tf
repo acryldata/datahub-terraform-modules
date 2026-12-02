@@ -30,6 +30,10 @@ resource "aws_bedrockagentcore_agent_runtime" "universal" {
     max_lifetime                 = 28800
   }
 
+  # Nothing for prod, the runtime's default. DataHub's roller sends the runtime's
+  # environment variables again with every roll, so a roll keeps them.
+  environment_variables = var.catalog_trust == "staging" ? { UNIVERSAL_AGENT_CATALOG_TRUST = "staging" } : null
+
   tags = local.tags
 
   timeouts {

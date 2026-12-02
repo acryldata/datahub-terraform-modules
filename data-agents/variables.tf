@@ -40,6 +40,18 @@ variable "base_image_uri" {
   }
 }
 
+variable "catalog_trust" {
+  description = "Which catalog signing keys the universal runtime trusts (UNIVERSAL_AGENT_CATALOG_TRUST). Leave \"prod\": \"staging\" is for DataHub's own staging accounts, whose runtimes DataHub rolls onto its staging base image."
+  type        = string
+  default     = "prod"
+  nullable    = false
+
+  validation {
+    condition     = contains(["prod", "staging"], var.catalog_trust)
+    error_message = "catalog_trust must be \"prod\" or \"staging\"."
+  }
+}
+
 variable "name_prefix" {
   description = "Prefix for everything the module creates. The runtime is named \"<prefix>_universal\"; IAM names and paths start with \"/<prefix>/<region>/\". A second install in the same account and region needs another prefix."
   type        = string
