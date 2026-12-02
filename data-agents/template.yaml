@@ -11,7 +11,7 @@ Description: >-
 Mappings:
   Foundation:
     Version:
-      Number: "2"
+      Number: "3"
 
 Parameters:
   NamePrefix:
@@ -490,6 +490,127 @@ Resources:
         dpa:managed: "true"
         dpa:role: universal
 
+  # CloudFormation hands the runtime's id to dependent resources as soon as the
+  # runtime is created, while version 1 is still CREATING (optimistic stabilization).
+  # A V2 runtime takes minutes to become READY, and an endpoint on a version that
+  # isn't READY fails, which rolls the whole stack back. DependsOn doesn't help.
+  # This custom resource polls GetAgentRuntime until version 1 is READY; the
+  # endpoints depend on it. It runs once, at create, and does nothing on delete.
+  RuntimeWaiterLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: UniversalRuntime
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${NamePrefix}-${AWS::Region}-runtime-waiter"
+      RetentionInDays: 30
+
+  RuntimeWaiterRole:
+    Type: AWS::IAM::Role
+    Condition: UniversalRuntime
+    Properties:
+      RoleName: !Sub "${NamePrefix}-${AWS::Region}-runtime-waiter"
+      Path: !Sub "/${NamePrefix}/${AWS::Region}/"
+      Description: Waits for the universal runtime's first version to be READY during stack create.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: runtime-waiter
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadUniversalRuntime
+                Effect: Allow
+                Action: bedrock-agentcore:GetAgentRuntime
+                Resource: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/${NamePrefix}_universal-*"
+              - Sid: OwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${RuntimeWaiterLogGroup.Arn}:log-stream:*"
+
+  RuntimeWaiterFunction:
+    Type: AWS::Lambda::Function
+    Condition: UniversalRuntime
+    DependsOn: RuntimeWaiterLogGroup
+    Properties:
+      FunctionName: !Sub "${NamePrefix}-${AWS::Region}-runtime-waiter"
+      Description: Waits for the universal runtime's first version to be READY during stack create.
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt RuntimeWaiterRole.Arn
+      Timeout: 900
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          import json
+          import time
+          import urllib.request
+
+          import boto3
+
+
+          def respond(event, status, reason="", data=None):
+              props = event.get("ResourceProperties", {})
+              body = json.dumps({
+                  "Status": status,
+                  "Reason": (reason or "See the function's CloudWatch Logs.")[:900],
+                  "PhysicalResourceId": event.get("PhysicalResourceId")
+                  or f"{props.get('RuntimeId', 'runtime')}-v{props.get('Version', '')}",
+                  "StackId": event["StackId"],
+                  "RequestId": event["RequestId"],
+                  "LogicalResourceId": event["LogicalResourceId"],
+                  "Data": data or {},
+              }).encode()
+              request = urllib.request.Request(
+                  event["ResponseURL"], data=body, method="PUT",
+                  headers={"Content-Type": "", "Content-Length": str(len(body))},
+              )
+              urllib.request.urlopen(request, timeout=30)
+
+
+          def handler(event, context):
+              try:
+                  if event["RequestType"] == "Delete":
+                      respond(event, "SUCCESS")
+                      return
+                  props = event["ResourceProperties"]
+                  runtime_id, version = props["RuntimeId"], props["Version"]
+                  client = boto3.client("bedrock-agentcore-control")
+                  while True:
+                      runtime = client.get_agent_runtime(agentRuntimeId=runtime_id, agentRuntimeVersion=version)
+                      status = runtime.get("status", "")
+                      print(json.dumps({"runtime": runtime_id, "version": version, "status": status}))
+                      if status == "READY":
+                          respond(event, "SUCCESS", data={"Status": status})
+                          return
+                      if status.endswith("FAILED"):
+                          detail = runtime.get("failureReason") or runtime.get("statusReasons") or ""
+                          respond(event, "FAILED", f"Runtime {runtime_id} version {version} is {status}: {detail}")
+                          return
+                      if context.get_remaining_time_in_millis() < 30000:
+                          respond(event, "FAILED", f"Runtime {runtime_id} version {version} is still {status} after 14 minutes.")
+                          return
+                      time.sleep(10)
+              except Exception as error:  # Always answer, or CloudFormation waits for an hour.
+                  respond(event, "FAILED", f"{type(error).__name__}: {error}")
+
+  UniversalRuntimeReady:
+    Type: Custom::UniversalRuntimeReady
+    Condition: UniversalRuntime
+    Properties:
+      ServiceToken: !GetAtt RuntimeWaiterFunction.Arn
+      RuntimeId: !GetAtt UniversalRuntime.AgentRuntimeId
+      Version: "1"
+
   # DataHub always invokes "stable", never DEFAULT (which follows every update).
   # "previous" keeps the last good version warm for an instant rollback. Both start
   # at version 1, the one CloudFormation creates; DataHub moves them afterwards.
@@ -500,6 +621,7 @@ Resources:
   StableEndpoint:
     Type: AWS::BedrockAgentCore::RuntimeEndpoint
     Condition: UniversalRuntime
+    DependsOn: UniversalRuntimeReady
     Properties:
       AgentRuntimeId: !GetAtt UniversalRuntime.AgentRuntimeId
       AgentRuntimeVersion: "1"
@@ -509,6 +631,7 @@ Resources:
   PreviousEndpoint:
     Type: AWS::BedrockAgentCore::RuntimeEndpoint
     Condition: UniversalRuntime
+    DependsOn: UniversalRuntimeReady
     Properties:
       AgentRuntimeId: !GetAtt UniversalRuntime.AgentRuntimeId
       AgentRuntimeVersion: "1"

@@ -5,8 +5,8 @@ terraform {
   required_providers {
     aws = {
       source = "hashicorp/aws"
-      # 6.0 adds the per-resource `region` argument used by var.region.
-      version = ">= 6.0"
+      # 6.68 adds aws_bedrockagentcore_agent_runtime's platform_version (V2).
+      version = ">= 6.68"
     }
   }
 }

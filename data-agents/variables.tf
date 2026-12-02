@@ -41,7 +41,7 @@ variable "base_image_uri" {
 }
 
 variable "name_prefix" {
-  description = "Prefix for everything the stack creates. The runtime is named \"<prefix>_universal\"; IAM names and paths start with \"/<prefix>/<region>/\". A second install in the same account and region needs another prefix."
+  description = "Prefix for everything the module creates. The runtime is named \"<prefix>_universal\"; IAM names and paths start with \"/<prefix>/<region>/\". A second install in the same account and region needs another prefix."
   type        = string
   default     = "dpa"
 
@@ -58,7 +58,7 @@ variable "region" {
 }
 
 variable "network_mode" {
-  description = "Network mode of the universal runtime: PUBLIC, or VPC with vpc_config. The foundation template in this release supports PUBLIC only."
+  description = "Network mode of the universal runtime: PUBLIC, or VPC with vpc_config. This release supports PUBLIC only."
   type        = string
   default     = "PUBLIC"
 
@@ -77,26 +77,15 @@ variable "vpc_config" {
   default = null
 }
 
-variable "stack_name" {
-  description = "Name of the CloudFormation stack. Defaults to \"<name_prefix>-agentcore-foundation\"."
-  type        = string
-  default     = null
-}
-
-variable "cloudformation_role_arn" {
-  description = "Optional IAM role CloudFormation uses to create the stack's resources. Leave null to use the caller's credentials."
-  type        = string
-  default     = null
-}
-
 variable "agent_image_registry_account_id" {
-  description = "DataHub's image registry account. Leave null to use the template's default; change it only when DataHub asks."
+  description = "DataHub's image registry account. The agent boundary lets execution roles pull its data-agents/* images in this region. Change it only when DataHub asks; empty allows no cross-account pulls and needs base_image_uri unset."
   type        = string
-  default     = null
+  default     = "795586375822"
+  nullable    = false
 
   validation {
-    condition     = var.agent_image_registry_account_id == null || can(regex("^[0-9]{12}$", var.agent_image_registry_account_id))
-    error_message = "agent_image_registry_account_id must be a 12-digit AWS account id."
+    condition     = can(regex("^$|^[0-9]{12}$", var.agent_image_registry_account_id))
+    error_message = "agent_image_registry_account_id must be a 12-digit AWS account id, or empty."
   }
 }
 
@@ -106,8 +95,30 @@ variable "enable_transaction_search" {
   default     = false
 }
 
+variable "transaction_search_indexing_percentage" {
+  description = "Percentage of spans Transaction Search indexes, when enable_transaction_search is true."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.transaction_search_indexing_percentage >= 0 && var.transaction_search_indexing_percentage <= 100
+    error_message = "transaction_search_indexing_percentage must be between 0 and 100."
+  }
+}
+
+variable "noncurrent_artifact_retention_days" {
+  description = "Days to keep superseded object versions in the artifact bucket."
+  type        = number
+  default     = 365
+
+  validation {
+    condition     = var.noncurrent_artifact_retention_days >= 1
+    error_message = "noncurrent_artifact_retention_days must be at least 1."
+  }
+}
+
 variable "tags" {
-  description = "Tags for the stack. CloudFormation propagates them to the resources it creates. Characters CloudFormation rejects in stack tags (anything but letters, digits, spaces and _ . : / = + - @) are dropped, here and in the provider's default tags."
+  description = "Tags for every resource the module creates. Characters AWS rejects in IAM tags (anything but letters, digits, spaces and _ . : / = + - @) are dropped, here and in the provider's default tags."
   type        = map(string)
   default     = {}
 
@@ -119,7 +130,7 @@ variable "tags" {
 }
 
 variable "timeouts" {
-  description = "Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes; AgentCore's delete handlers may take much longer."
+  description = "Create, update and delete timeouts for the universal runtime and its endpoints. A V2 runtime takes a few minutes to become ready; AgentCore's deletes may take much longer."
   type = object({
     create = optional(string, "60m")
     update = optional(string, "60m")
