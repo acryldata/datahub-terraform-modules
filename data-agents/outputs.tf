@@ -39,6 +39,6 @@ output "universal_exec_role_arn" {
 }
 
 output "agent_exec_boundary_arn" {
-  description = "ARN of the agent permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data."
-  value       = aws_iam_policy.agent_exec_boundary.arn
+  description = "ARN of the permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data. Null without base_image_uri."
+  value       = local.runtime ? aws_iam_policy.agent_exec_boundary[0].arn : null
 }

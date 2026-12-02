@@ -214,7 +214,10 @@ locals {
   ]
 }
 
+# Only with the runtime: it caps the universal execution role and nothing else.
 resource "aws_iam_policy" "agent_exec_boundary" {
+  count = local.runtime ? 1 : 0
+
   name        = "${local.iam_name}-agent-exec-boundary"
   path        = local.iam_path
   description = "Permissions boundary for the DataHub universal runtime's execution role."
@@ -231,7 +234,7 @@ resource "aws_iam_role" "universal_exec" {
   path                 = local.iam_path
   description          = "Execution role of the DataHub universal agent runtime."
   max_session_duration = 3600
-  permissions_boundary = aws_iam_policy.agent_exec_boundary.arn
+  permissions_boundary = aws_iam_policy.agent_exec_boundary[0].arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

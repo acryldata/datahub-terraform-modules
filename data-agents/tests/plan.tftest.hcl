@@ -31,7 +31,8 @@ run "without_runtime" {
       length(aws_bedrockagentcore_agent_runtime_endpoint.stable) == 0 &&
       length(aws_bedrockagentcore_agent_runtime_endpoint.previous) == 0 &&
       length(aws_bedrockagentcore_resource_policy.invoke) == 0 &&
-      length(aws_iam_role.universal_exec) == 0
+      length(aws_iam_role.universal_exec) == 0 &&
+      length(aws_iam_policy.agent_exec_boundary) == 0
     )
     error_message = "Without base_image_uri, no runtime, endpoints, invoke policies or execution role should be planned."
   }
@@ -78,11 +79,12 @@ run "boundary_matches_execution_role" {
   }
 
   # Every action the execution role is allowed is also inside the boundary, and the
-  # boundary allows nothing the role doesn't use.
+  # boundary allows nothing the role doesn't use. Resources aren't compared: each
+  # boundary statement must cover the same or wider resources (checked in review).
   assert {
     condition = (
       toset(flatten([for s in jsondecode(aws_iam_role_policy.universal_exec[0].policy).Statement : s.Action])) ==
-      toset(flatten([for s in jsondecode(aws_iam_policy.agent_exec_boundary.policy).Statement : s.Action]))
+      toset(flatten([for s in jsondecode(aws_iam_policy.agent_exec_boundary[0].policy).Statement : s.Action]))
     )
     error_message = "The boundary's actions should be exactly the execution role's."
   }

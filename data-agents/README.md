@@ -53,7 +53,7 @@ The identity applying the module needs permission to create everything above: IA
 
 ### Installing before the runtime
 
-`base_image_uri` may be left unset. The module then installs everything except the universal runtime, its execution role, endpoints and invoke policies, and the runtime outputs are null. Set `base_image_uri` later to create them. Unsetting it again deletes them.
+`base_image_uri` may be left unset. The module then installs everything except the universal runtime, its execution role and boundary, endpoints and invoke policies, and the runtime outputs are null. Set `base_image_uri` later to create them. Unsetting it again deletes them.
 
 ### Run-as roles
 
@@ -87,7 +87,7 @@ DataHub rolls the runtime's image after install, so the module ignores `base_ima
 
 ## Tests
 
-`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, and the `VPC` rejection.
+`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, that the boundary allows exactly the execution role's actions, and the `VPC` rejection.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -152,7 +152,7 @@ No modules.
 
 | Name | Description |
 |------|-------------|
-| <a name="output_agent_exec_boundary_arn"></a> [agent\_exec\_boundary\_arn](#output\_agent\_exec\_boundary\_arn) | ARN of the agent permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data. |
+| <a name="output_agent_exec_boundary_arn"></a> [agent\_exec\_boundary\_arn](#output\_agent\_exec\_boundary\_arn) | ARN of the permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data. Null without base\_image\_uri. |
 | <a name="output_deployer_role_arn"></a> [deployer\_role\_arn](#output\_deployer\_role\_arn) | ARN of the deployer role DataHub assumes (with external\_id) to roll the universal runtime's image. Paste it into DataHub's account linking page. |
 | <a name="output_foundation_version"></a> [foundation\_version](#output\_foundation\_version) | Version of the installed foundation. Also the deployer role's dpa:foundation-version tag. |
 | <a name="output_previous_endpoint_arn"></a> [previous\_endpoint\_arn](#output\_previous\_endpoint\_arn) | ARN of the runtime's previous endpoint, kept on the last good version for rollback. Null without base\_image\_uri. |
