@@ -1,6 +1,6 @@
 terraform {
-  # optional() object attributes with defaults need 1.3; preconditions need 1.2.
-  required_version = ">= 1.3"
+  # terraform_data needs 1.4; optional() object attributes with defaults need 1.3.
+  required_version = ">= 1.4"
 
   required_providers {
     aws = {

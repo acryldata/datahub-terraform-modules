@@ -90,7 +90,7 @@ variable "agent_image_registry_account_id" {
 }
 
 variable "enable_transaction_search" {
-  description = "Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it."
+  description = "Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it. Turning it off again doesn't reset X-Ray; see the README's Uninstalling section."
   type        = bool
   default     = false
 }

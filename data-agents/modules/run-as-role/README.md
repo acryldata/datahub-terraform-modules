@@ -62,12 +62,14 @@ module "run_as_s3_reader" {
 
 If the foundation is managed elsewhere (another Terraform state, for example), pass its `universal_exec_role_arn` output, `arn:aws:iam::<account>:role/<name_prefix>/<region>/<name_prefix>-<region>-universal-exec`; see [example/](example).
 
+The trust policy names the execution role, so IAM pins it to that role's unique ID. If the execution role is ever recreated (for example, by unsetting and then setting `base_image_uri`), apply your run-as roles again so they trust the new one.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.4 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.0 |
 
 ## Providers

@@ -8,7 +8,7 @@ Installs the DataHub Data Agents foundation in your AWS account: one Amazon Bedr
 
 - **Universal runtime** `<p>_universal`: an AgentCore runtime (platform V2, ARM64, `PUBLIC` network, HTTP) running DataHub's `data-agents/universal` image by digest. It runs every DataHub agent; DataHub picks the agent for each session.
 - **Endpoints** `stable` and `previous`. DataHub always invokes `stable`; `previous` keeps the last good version warm for an instant rollback.
-- **Execution role** `<p>-<r>-universal-exec`, under the agent boundary. It may pull `data-agents/*` images from DataHub's registry, write its own logs, traces and metrics, invoke Bedrock models, and assume [run-as roles](modules/run-as-role) under `/<p>/<r>/run-as/`.
+- **Execution role** `<p>-<r>-universal-exec`, under the agent boundary. It may pull the `data-agents/universal` image from DataHub's registry, write its own logs, traces and metrics, invoke Bedrock models, and assume [run-as roles](modules/run-as-role) under `/<p>/<r>/run-as/`.
 - **Agent boundary** `<p>-<r>-agent-exec-boundary`: the most any agent execution role can ever do, whatever its own policy says.
 - **Deployer role** `<p>-<r>-deployer` and its policy `<p>-<r>-agent-deployer`, trusting DataHub's manager role with your `external_id`. See below for exactly what it can do.
 - **Invoke resource policies** on the runtime and both endpoints: DataHub's manager role may invoke and stop sessions, only from a session tagged with your `tenant_id`. The `DEFAULT` endpoint has no policy.
@@ -28,7 +28,9 @@ Everything else is explicitly denied, including creating or deleting runtimes, e
 
 With the invoke resource policies, DataHub's manager role can invoke and stop sessions on `stable` and `previous` of this runtime only, for your tenant only.
 
-Every image roll is an `UpdateAgentRuntime` call in your CloudTrail. The runtime's execution role can only pull from DataHub's `data-agents/*` repositories, so the image DataHub sets is always one DataHub published. The module ignores later changes to the runtime's image and the endpoints' versions, so a `terraform apply` never undoes a roll.
+`UpdateAgentRuntime` has no IAM condition keys, so the deployer could also change the runtime's other settings (its network, lifecycle or inbound authorizer), not just its image. DataHub changes only the image. Every such call is in your CloudTrail.
+
+Every image roll is an `UpdateAgentRuntime` call in your CloudTrail. The runtime's execution role can only pull DataHub's `data-agents/universal` repository, so the image DataHub sets is always one DataHub published. The module ignores later changes to the runtime's image and the endpoints' versions, so a `terraform apply` never undoes a roll.
 
 ## Usage
 
@@ -78,14 +80,21 @@ DataHub rolls the runtime's image after install, so the module ignores `base_ima
 
 ## Uninstalling
 
-`terraform destroy` deletes everything. It fails on a bucket that still holds objects, so empty the buckets first if you mean to delete them.
+`terraform destroy` deletes what the module created. It fails on a bucket that still holds objects, so empty the buckets first if you mean to delete them. Two things stay:
+
+- **The runtime's log groups** (`/aws/bedrock-agentcore/runtimes/<p>_universal-*`), which AgentCore creates. Delete them yourself.
+- **Transaction Search**, if it was on. The provider can't undo the X-Ray settings, so destroying the module (or setting `enable_transaction_search = false`) only removes the log resource policy, and X-Ray keeps sending spans to CloudWatch Logs without permission to write them. Turn it back off first, unless something else in the account uses it: `aws xray update-trace-segment-destination --destination XRay`.
+
+## Tests
+
+`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, and the `VPC` rejection.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.4 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.68 |
 
 ## Providers
@@ -137,7 +146,7 @@ No modules.
 | <a name="input_agent_image_registry_account_id"></a> [agent\_image\_registry\_account\_id](#input\_agent\_image\_registry\_account\_id) | DataHub's image registry account. The agent boundary lets execution roles pull its data-agents/* images in this region. Change it only when DataHub asks; empty allows no cross-account pulls and needs base\_image\_uri unset. | `string` | `"795586375822"` | no |
 | <a name="input_base_image_uri"></a> [base\_image\_uri](#input\_base\_image\_uri) | DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role, and the module ignores changes to this value (it never rolls the image back or forward). Leave null to install the foundation without the runtime (for example, before DataHub's image is available); setting it later creates the runtime, and unsetting it again deletes the runtime. | `string` | `null` | no |
 | <a name="input_datahub_manager_role_arn"></a> [datahub\_manager\_role\_arn](#input\_datahub\_manager\_role\_arn) | ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with external\_id) and invoke the universal runtime's stable and previous endpoints. | `string` | n/a | yes |
-| <a name="input_enable_transaction_search"></a> [enable\_transaction\_search](#input\_enable\_transaction\_search) | Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it. | `bool` | `false` | no |
+| <a name="input_enable_transaction_search"></a> [enable\_transaction\_search](#input\_enable\_transaction\_search) | Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it. Turning it off again doesn't reset X-Ray; see the README's Uninstalling section. | `bool` | `false` | no |
 | <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External ID DataHub presents when it assumes the deployer role, as shown on DataHub's account linking page. It identifies this account link (confused-deputy protection); it is not a secret and is visible in the role's trust policy. | `string` | n/a | yes |
 | <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefix for everything the module creates. The runtime is named "<prefix>\_universal"; IAM names and paths start with "/<prefix>/<region>/". A second install in the same account and region needs another prefix. | `string` | `"dpa"` | no |
 | <a name="input_network_mode"></a> [network\_mode](#input\_network\_mode) | Network mode of the universal runtime: PUBLIC, or VPC with vpc\_config. This release supports PUBLIC only. | `string` | `"PUBLIC"` | no |
