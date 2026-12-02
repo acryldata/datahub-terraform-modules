@@ -12,7 +12,7 @@ locals {
   # The foundation's version, which DataHub reads from the deployer role's
   # dpa:foundation-version tag. Bump it when a release changes what DataHub can
   # rely on (roles, policies, endpoints).
-  foundation_version = "3"
+  foundation_version = "4"
 
   p          = var.name_prefix
   region     = data.aws_region.current.region

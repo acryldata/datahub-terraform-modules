@@ -41,7 +41,7 @@ run "without_runtime" {
     error_message = "Without base_image_uri, the runtime outputs should be null."
   }
   assert {
-    condition     = output.foundation_version == "3" && aws_iam_role.deployer.tags["dpa:foundation-version"] == "3"
+    condition     = output.foundation_version == "4" && aws_iam_role.deployer.tags["dpa:foundation-version"] == "4"
     error_message = "The deployer role should carry the foundation version."
   }
 }
@@ -69,6 +69,34 @@ run "with_runtime" {
     condition     = toset(flatten([for s in jsondecode(aws_iam_role.deployer.assume_role_policy).Statement : [s.Condition.StringEquals["sts:ExternalId"]] if try(s.Condition.StringEquals["sts:ExternalId"], null) != null])) == toset(["test-external-id"])
     error_message = "The deployer trust should require the external ID."
   }
+  assert {
+    condition     = aws_bedrockagentcore_agent_runtime.universal[0].environment_variables == null
+    error_message = "By default (catalog_trust prod) the runtime should set no environment variables."
+  }
+}
+
+run "staging_catalog_trust" {
+  command = plan
+
+  variables {
+    base_image_uri = "795586375822.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    catalog_trust  = "staging"
+  }
+
+  assert {
+    condition     = aws_bedrockagentcore_agent_runtime.universal[0].environment_variables == tomap({ UNIVERSAL_AGENT_CATALOG_TRUST = "staging" })
+    error_message = "catalog_trust staging should set UNIVERSAL_AGENT_CATALOG_TRUST=staging on the runtime."
+  }
+}
+
+run "unknown_catalog_trust_is_rejected" {
+  command = plan
+
+  variables {
+    catalog_trust = "dev"
+  }
+
+  expect_failures = [var.catalog_trust]
 }
 
 run "boundary_matches_execution_role" {
