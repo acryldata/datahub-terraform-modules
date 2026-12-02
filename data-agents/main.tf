@@ -1,6 +1,7 @@
-# Installs DataHub's data agents foundation by wrapping DataHub's published,
-# versioned CloudFormation template, so Terraform and the CloudFormation
-# quick-create link produce the identical stack. See README.md, "Design".
+# Installs DataHub's data agents foundation by wrapping the CloudFormation
+# template in this directory (template.yaml). DataHub publishes the same file
+# for the CloudFormation quick-create link, so both produce the identical
+# stack. See README.md, "Design".
 data "aws_region" "current" {
   region = var.region
 }
@@ -10,9 +11,13 @@ data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 locals {
-  published_template_url = "https://acryl-agentcore-foundation-templates.s3.us-west-2.amazonaws.com/v${var.template_version}/template.yaml"
-  template_url           = coalesce(var.template_url, local.published_template_url)
-  stack_name             = coalesce(var.stack_name, "${var.name_prefix}-agentcore-foundation")
+  template_body = file("${path.module}/template.yaml")
+  # The template's own version (Mappings.Foundation.Version.Number), known at plan.
+  template_version = regex("Foundation:\\s+Version:\\s+Number:\\s+\"([0-9]+)\"", local.template_body)[0]
+  # Where DataHub publishes this same file for quick-create.
+  published_template_url = "https://acryl-agentcore-foundation-templates.s3.us-west-2.amazonaws.com/v${local.template_version}/template.yaml"
+
+  stack_name = coalesce(var.stack_name, "${var.name_prefix}-agentcore-foundation")
 
   vpc = var.network_mode == "VPC"
 
@@ -51,12 +56,12 @@ locals {
 }
 
 resource "aws_cloudformation_stack" "foundation" {
-  name         = local.stack_name
-  region       = var.region
-  template_url = local.template_url
-  parameters   = local.parameters
-  capabilities = ["CAPABILITY_NAMED_IAM"]
-  iam_role_arn = var.cloudformation_role_arn
+  name          = local.stack_name
+  region        = var.region
+  template_body = local.template_body
+  parameters    = local.parameters
+  capabilities  = ["CAPABILITY_NAMED_IAM"]
+  iam_role_arn  = var.cloudformation_role_arn
 
   tags = var.tags
 
@@ -72,11 +77,11 @@ resource "aws_cloudformation_stack" "foundation" {
       error_message = "network_mode = \"VPC\" needs vpc_config with at least one subnet and one security group."
     }
 
-    # Template version 2 creates a PUBLIC runtime only. Drop this check once a
-    # published version takes NetworkMode, SubnetIds and SecurityGroupIds.
+    # Template version 2 creates a PUBLIC runtime only. Drop this check once the
+    # template takes NetworkMode, SubnetIds and SecurityGroupIds.
     precondition {
       condition     = !local.vpc
-      error_message = "The published foundation template (version ${var.template_version}) supports network_mode = \"PUBLIC\" only. VPC mode needs a later template version."
+      error_message = "This module's foundation template (version ${local.template_version}) supports network_mode = \"PUBLIC\" only. VPC mode needs a later module release."
     }
   }
 }

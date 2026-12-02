@@ -52,7 +52,12 @@ output "stack_id" {
   value       = aws_cloudformation_stack.foundation.id
 }
 
-output "template_url" {
-  description = "URL of the template the stack was installed from."
-  value       = local.template_url
+output "template_version" {
+  description = "Version of the foundation template in this module release (template.yaml). Known at plan, unlike foundation_version."
+  value       = local.template_version
+}
+
+output "published_template_url" {
+  description = "URL where DataHub publishes the same template for the CloudFormation quick-create link."
+  value       = local.published_template_url
 }

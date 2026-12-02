@@ -30,12 +30,12 @@ variable "tenant_id" {
 }
 
 variable "base_image_uri" {
-  description = "DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/dpa/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back."
+  description = "DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back."
   type        = string
 
   validation {
-    condition     = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/dpa/universal@sha256:[0-9a-f]{64}$", var.base_image_uri))
-    error_message = "base_image_uri must be a dpa/universal image by digest: <account>.dkr.ecr.<region>.amazonaws.com/dpa/universal@sha256:<64 hex>."
+    condition     = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/data-agents/universal@sha256:[0-9a-f]{64}$", var.base_image_uri))
+    error_message = "base_image_uri must be a data-agents/universal image by digest: <account>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<64 hex>."
   }
 }
 
@@ -57,7 +57,7 @@ variable "region" {
 }
 
 variable "network_mode" {
-  description = "Network mode of the universal runtime: PUBLIC, or VPC with vpc_config. Foundation template version 2 supports PUBLIC only."
+  description = "Network mode of the universal runtime: PUBLIC, or VPC with vpc_config. The foundation template in this release supports PUBLIC only."
   type        = string
   default     = "PUBLIC"
 
@@ -74,23 +74,6 @@ variable "vpc_config" {
     security_group_ids = list(string)
   })
   default = null
-}
-
-variable "template_version" {
-  description = "Version of DataHub's published foundation template to install. Bump it only when DataHub announces a new version; each version is an immutable file."
-  type        = string
-  default     = "2"
-
-  validation {
-    condition     = can(regex("^[0-9]+$", var.template_version))
-    error_message = "template_version must be a whole number, e.g. \"2\"."
-  }
-}
-
-variable "template_url" {
-  description = "Override the template URL, e.g. to install from a copy in your own bucket. Leave null to use DataHub's published template at template_version."
-  type        = string
-  default     = null
 }
 
 variable "stack_name" {

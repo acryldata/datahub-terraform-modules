@@ -8,9 +8,9 @@ This is the Terraform alternative to the CloudFormation quick-create link on Dat
 
 The module creates one CloudFormation stack (`<name_prefix>-agentcore-foundation`) from DataHub's published foundation template. `<p>` is `name_prefix` (default `dpa`) and `<r>` is the region.
 
-- **Universal runtime** `<p>_universal`: an AgentCore runtime (platform V2, ARM64, `PUBLIC` network, HTTP) running DataHub's `dpa/universal` image by digest. It runs every DataHub agent; DataHub picks the agent for each session.
+- **Universal runtime** `<p>_universal`: an AgentCore runtime (platform V2, ARM64, `PUBLIC` network, HTTP) running DataHub's `data-agents/universal` image by digest. It runs every DataHub agent; DataHub picks the agent for each session.
 - **Endpoints** `stable` and `previous`. DataHub always invokes `stable`; `previous` keeps the last good version warm for an instant rollback.
-- **Execution role** `<p>-<r>-universal-exec`, under the agent boundary. It may pull `dpa/*` images from DataHub's registry, write its own logs, traces and metrics, invoke Bedrock models, and assume [run-as roles](modules/run-as-role) under `/<p>/<r>/run-as/`.
+- **Execution role** `<p>-<r>-universal-exec`, under the agent boundary. It may pull `data-agents/*` images from DataHub's registry, write its own logs, traces and metrics, invoke Bedrock models, and assume [run-as roles](modules/run-as-role) under `/<p>/<r>/run-as/`.
 - **Agent boundary** `<p>-<r>-agent-exec-boundary`: the most any agent execution role can ever do, whatever its own policy says.
 - **Deployer role** `<p>-<r>-deployer`, trusting DataHub's manager role with your `external_id`. See below for exactly what it can do.
 - **Invoke resource policies** on the runtime and both endpoints: DataHub's manager role may invoke and stop sessions, only from a session tagged with your `tenant_id`. The `DEFAULT` endpoint has no policy.
@@ -28,17 +28,17 @@ Everything else is explicitly denied, including creating or deleting runtimes, e
 
 With the invoke resource policies, DataHub's manager role can invoke and stop sessions on `stable` and `previous` of this runtime only, for your tenant only.
 
-Every image roll is an `UpdateAgentRuntime` call in your CloudTrail. The runtime's execution role can only pull from DataHub's `dpa/*` repositories, so the image DataHub sets is always one DataHub published.
+Every image roll is an `UpdateAgentRuntime` call in your CloudTrail. The runtime's execution role can only pull from DataHub's `data-agents/*` repositories, so the image DataHub sets is always one DataHub published.
 
-## Design: wrapping the published template
+## Design: wrapping the CloudFormation template
 
-The module wraps DataHub's published, versioned CloudFormation template with `aws_cloudformation_stack` and `template_url`, instead of declaring each resource natively:
+The module installs the CloudFormation template in this directory, [template.yaml](template.yaml), with `aws_cloudformation_stack` and `template_body`, instead of declaring each resource natively:
 
-- **One source of truth.** Terraform and quick-create customers get the identical stack, and DataHub verifies one shape when you link the account.
-- **Pinned and immutable.** Each template version is its own file (`v<N>/template.yaml`) that never changes. `template_version` pins it; upgrading is a one-line change you review in a plan.
+- **One source of truth.** DataHub publishes this same file, unchanged, as `v<N>/template.yaml` for the CloudFormation quick-create link (the `published_template_url` output). Terraform and quick-create customers get the identical stack, and DataHub verifies one shape when you link the account.
+- **Pinned by the module release.** The template is part of the module, so the `ref` you pin decides the template version. Upgrading is a `ref` bump whose template diff you can read in the release.
 - **Nothing blocked by wrapping.** The AgentCore runtime, endpoints and resource policies are CloudFormation resource types, and every output DataHub needs is a stack output or a fixed name.
 
-The trade-off: `terraform plan` shows the stack's parameters and template URL, not each IAM statement. Read a new version's template (it is public, at the URL in the `template_url` output) before you bump `template_version`.
+The trade-off: `terraform plan` shows the whole template as one changed `template_body`, not each IAM statement as a resource. Read the `template.yaml` diff between releases before you bump the `ref`.
 
 ## Usage
 
@@ -52,8 +52,6 @@ module "data_agents" {
   external_id              = "<from DataHub>"
   tenant_id                = "<from DataHub>"
   base_image_uri           = "<from DataHub>"
-
-  template_version = "2"
 }
 ```
 
@@ -67,7 +65,7 @@ Most agents need no AWS identity of their own. For one that does (for example, t
 
 ### Network mode
 
-Template version 2 creates a `PUBLIC` runtime only. `network_mode = "VPC"` with `vpc_config` is accepted by the module, but fails at plan until a template version that supports VPC networking is published.
+Template version 2 creates a `PUBLIC` runtime only. `network_mode = "VPC"` with `vpc_config` is accepted by the module, but fails at plan until a release whose template supports VPC networking.
 
 ### Several regions or tenants
 
@@ -76,7 +74,7 @@ Template version 2 creates a `PUBLIC` runtime only. `network_mode = "VPC"` with 
 
 ## Upgrading
 
-When DataHub announces a new foundation version, set `template_version` to it and apply. CloudFormation updates the stack in place.
+When DataHub announces a new foundation version, bump the module `ref` to the release that carries it and apply. CloudFormation updates the stack in place.
 
 Leave `base_image_uri` alone unless DataHub asks you to change it. DataHub rolls the runtime's image after install; a stack update with an older digest rolls the runtime back.
 
@@ -96,7 +94,7 @@ Leave `base_image_uri` alone unless DataHub asks you to change it. DataHub rolls
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.74.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.0 |
 
 ## Modules
 
@@ -116,18 +114,16 @@ No modules.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_agent_image_registry_account_id"></a> [agent\_image\_registry\_account\_id](#input\_agent\_image\_registry\_account\_id) | DataHub's image registry account. Leave null to use the template's default; change it only when DataHub asks. | `string` | `null` | no |
-| <a name="input_base_image_uri"></a> [base\_image\_uri](#input\_base\_image\_uri) | DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/dpa/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back. | `string` | n/a | yes |
+| <a name="input_base_image_uri"></a> [base\_image\_uri](#input\_base\_image\_uri) | DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back. | `string` | n/a | yes |
 | <a name="input_cloudformation_role_arn"></a> [cloudformation\_role\_arn](#input\_cloudformation\_role\_arn) | Optional IAM role CloudFormation uses to create the stack's resources. Leave null to use the caller's credentials. | `string` | `null` | no |
 | <a name="input_datahub_manager_role_arn"></a> [datahub\_manager\_role\_arn](#input\_datahub\_manager\_role\_arn) | ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with external\_id) and invoke the universal runtime's stable and previous endpoints. | `string` | n/a | yes |
 | <a name="input_enable_transaction_search"></a> [enable\_transaction\_search](#input\_enable\_transaction\_search) | Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it. | `bool` | `false` | no |
 | <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External ID DataHub presents when it assumes the deployer role, as shown on DataHub's account linking page. It identifies this account link (confused-deputy protection); it is not a secret and is visible in the role's trust policy. | `string` | n/a | yes |
 | <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefix for everything the stack creates. The runtime is named "<prefix>\_universal"; IAM names and paths start with "/<prefix>/<region>/". A second install in the same account and region needs another prefix. | `string` | `"dpa"` | no |
-| <a name="input_network_mode"></a> [network\_mode](#input\_network\_mode) | Network mode of the universal runtime: PUBLIC, or VPC with vpc\_config. Foundation template version 2 supports PUBLIC only. | `string` | `"PUBLIC"` | no |
+| <a name="input_network_mode"></a> [network\_mode](#input\_network\_mode) | Network mode of the universal runtime: PUBLIC, or VPC with vpc\_config. The foundation template in this release supports PUBLIC only. | `string` | `"PUBLIC"` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region to install into. Defaults to the provider's region. Install once per region; several regions can share one name\_prefix. | `string` | `null` | no |
 | <a name="input_stack_name"></a> [stack\_name](#input\_stack\_name) | Name of the CloudFormation stack. Defaults to "<name\_prefix>-agentcore-foundation". | `string` | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags for the stack. CloudFormation propagates them to the resources it creates. | `map(string)` | `{}` | no |
-| <a name="input_template_url"></a> [template\_url](#input\_template\_url) | Override the template URL, e.g. to install from a copy in your own bucket. Leave null to use DataHub's published template at template\_version. | `string` | `null` | no |
-| <a name="input_template_version"></a> [template\_version](#input\_template\_version) | Version of DataHub's published foundation template to install. Bump it only when DataHub announces a new version; each version is an immutable file. | `string` | `"2"` | no |
 | <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | DataHub tenant this account serves, as shown on DataHub's account linking page. DataHub may invoke the universal runtime only from a session tagged with this tenant. | `string` | n/a | yes |
 | <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes. | <pre>object({<br/>    create = optional(string, "60m")<br/>    update = optional(string, "60m")<br/>    delete = optional(string, "60m")<br/>  })</pre> | `{}` | no |
 | <a name="input_vpc_config"></a> [vpc\_config](#input\_vpc\_config) | Subnets and security groups for the universal runtime when network\_mode is VPC. The subnets need a route to the AWS APIs AgentCore uses (Bedrock, ECR, CloudWatch Logs, STS) and to your DataHub instance. | <pre>object({<br/>    subnet_ids         = list(string)<br/>    security_group_ids = list(string)<br/>  })</pre> | `null` | no |
@@ -140,10 +136,11 @@ No modules.
 | <a name="output_deployer_role_arn"></a> [deployer\_role\_arn](#output\_deployer\_role\_arn) | ARN of the deployer role DataHub assumes (with external\_id) to roll the universal runtime's image. Paste it into DataHub's account linking page. |
 | <a name="output_foundation_version"></a> [foundation\_version](#output\_foundation\_version) | Version of the installed foundation template. |
 | <a name="output_previous_endpoint_arn"></a> [previous\_endpoint\_arn](#output\_previous\_endpoint\_arn) | ARN of the runtime's previous endpoint, kept on the last good version for rollback. |
+| <a name="output_published_template_url"></a> [published\_template\_url](#output\_published\_template\_url) | URL where DataHub publishes the same template for the CloudFormation quick-create link. |
 | <a name="output_runtime_arn"></a> [runtime\_arn](#output\_runtime\_arn) | ARN of the universal AgentCore runtime (<name\_prefix>\_universal) that runs every DataHub agent. |
 | <a name="output_runtime_id"></a> [runtime\_id](#output\_runtime\_id) | ID of the universal AgentCore runtime. |
 | <a name="output_stable_endpoint_arn"></a> [stable\_endpoint\_arn](#output\_stable\_endpoint\_arn) | ARN of the runtime's stable endpoint, which DataHub invokes. |
 | <a name="output_stack_id"></a> [stack\_id](#output\_stack\_id) | ID of the CloudFormation stack. |
-| <a name="output_template_url"></a> [template\_url](#output\_template\_url) | URL of the template the stack was installed from. |
+| <a name="output_template_version"></a> [template\_version](#output\_template\_version) | Version of the foundation template in this module release (template.yaml). Known at plan, unlike foundation\_version. |
 | <a name="output_universal_exec_role_arn"></a> [universal\_exec\_role\_arn](#output\_universal\_exec\_role\_arn) | ARN of the universal runtime's execution role. Run-as roles (modules/run-as-role) trust it. |
 <!-- END_TF_DOCS -->

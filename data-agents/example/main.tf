@@ -9,7 +9,7 @@ locals {
     manager_role_arn = "arn:aws:iam::123456789012:role/replace-with-datahub-manager-role"
     external_id      = "replace-with-external-id"
     tenant_id        = "your-company"
-    base_image_uri   = "123456789012.dkr.ecr.us-west-2.amazonaws.com/dpa/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    base_image_uri   = "123456789012.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   }
 }
 
@@ -20,8 +20,6 @@ module "data_agents" {
   external_id              = local.datahub.external_id
   tenant_id                = local.datahub.tenant_id
   base_image_uri           = local.datahub.base_image_uri
-
-  template_version = "2"
 
   tags = {
     owner = "data-platform"
