@@ -110,3 +110,23 @@ run "bad_tag_is_rejected" {
 
   expect_failures = [var.tags]
 }
+
+run "image_from_another_registry_is_rejected" {
+  command = plan
+
+  variables {
+    base_image_uri = "111111111111.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  }
+
+  expect_failures = [aws_bedrockagentcore_agent_runtime.universal]
+}
+
+run "image_from_another_region_is_rejected" {
+  command = plan
+
+  variables {
+    base_image_uri = "795586375822.dkr.ecr.us-east-1.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  }
+
+  expect_failures = [aws_bedrockagentcore_agent_runtime.universal]
+}

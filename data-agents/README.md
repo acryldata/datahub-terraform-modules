@@ -87,7 +87,7 @@ DataHub rolls the runtime's image after install, so the module ignores `base_ima
 
 ## Tests
 
-`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, that the boundary allows exactly the execution role's actions, and the `VPC` rejection.
+`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, that the boundary allows exactly the execution role's actions, and the rejection of `VPC`, a bad tag, and a base image outside DataHub's registry in the install region.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements

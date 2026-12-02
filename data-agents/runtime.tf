@@ -49,6 +49,12 @@ resource "aws_bedrockagentcore_agent_runtime" "universal" {
       condition     = var.agent_image_registry_account_id != ""
       error_message = "agent_image_registry_account_id is required when base_image_uri is set."
     }
+    # The execution role and its boundary may pull only from DataHub's registry in
+    # this region, so any other image would fail when AgentCore pulls it.
+    precondition {
+      condition     = startswith(var.base_image_uri, "${var.agent_image_registry_account_id}.dkr.ecr.${local.region}.amazonaws.com/")
+      error_message = "base_image_uri must be in agent_image_registry_account_id's registry in the install region (${var.agent_image_registry_account_id}.dkr.ecr.${local.region}.amazonaws.com): the execution role may pull from nowhere else."
+    }
   }
 }
 
