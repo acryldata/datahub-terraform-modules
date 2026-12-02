@@ -29,6 +29,29 @@ variable "inline_policies" {
   description = "Inline permissions policies for what this agent may do as this role, e.g. read one S3 bucket: a map of policy name to policy JSON. Keys must be known at plan time; values may come from resources created in the same apply."
   type        = map(string)
   default     = {}
+
+  validation {
+    condition     = !contains(keys(var.inline_policies), "bedrock-invoke-models")
+    error_message = "inline_policies must not use the name \"bedrock-invoke-models\"; the module uses it for the Bedrock policy (bedrock_model_access)."
+  }
+}
+
+variable "bedrock_model_access" {
+  description = "Allow the role to invoke Bedrock models (bedrock:InvokeModel and bedrock:InvokeModelWithResponseStream on bedrock_model_arns). The agent's model calls run as this role, so turn it off only if you grant model access another way, e.g. in managed_policy_arns."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "bedrock_model_arns" {
+  description = "Model ARNs the role may invoke: the inference profiles and foundation models the agent uses. Defaults to any foundation model in any region plus this account's inference profiles and application inference profiles, the same as the universal execution role. A cross-region inference profile needs its foundation models in every region it routes to (use a * region)."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition     = var.bedrock_model_arns == null || try(length(var.bedrock_model_arns) > 0 && alltrue([for a in var.bedrock_model_arns : can(regex("^arn:aws[a-z-]*:bedrock:", a))]), false)
+    error_message = "bedrock_model_arns must be a non-empty list of Bedrock ARNs (arn:aws:bedrock:...), or null for the default."
+  }
 }
 
 variable "managed_policy_arns" {

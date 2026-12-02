@@ -4,6 +4,18 @@ A per-agent **run-as role** for DataHub Data Agents. The universal runtime (see 
 
 You decide what the role can do: pass `inline_policies` and/or `managed_policy_arns`. Optionally cap it with a permissions boundary of your own (`permissions_boundary_arn`); don't use the foundation's agent boundary, which allows no access to your data.
 
+## Bedrock model access
+
+The agent's model calls run as this role too: once the runtime assumes it, the agent calls Bedrock with the role's credentials for the whole run, and so does every tool it starts. The role therefore needs `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the models the agent uses, besides whatever the agent itself needs.
+
+The module adds that as the inline policy `bedrock-invoke-models` (`bedrock_model_access`, on by default). By default it allows the same models as the universal execution role:
+
+- `arn:aws:bedrock:*::foundation-model/*`
+- `arn:aws:bedrock:*:<account>:inference-profile/*`
+- `arn:aws:bedrock:*:<account>:application-inference-profile/*`
+
+To narrow it, set `bedrock_model_arns` to the agent's inference profiles and their foundation models. A cross-region inference profile routes to its foundation models in several regions, so keep a `*` region on those. If you set `permissions_boundary_arn`, the boundary must allow these actions too. Set `bedrock_model_access = false` only if you grant model access another way.
+
 ## Trust policy
 
 For agent `s3-reader`, the role trusts:
@@ -62,7 +74,7 @@ If you installed the foundation with the CloudFormation quick-create link, take 
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.74.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.0 |
 
 ## Modules
 
@@ -73,8 +85,10 @@ No modules.
 | Name | Type |
 |------|------|
 | [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.bedrock](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy_attachment.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
+| [aws_iam_policy_document.bedrock](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.trust](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 
 ## Inputs
@@ -82,6 +96,8 @@ No modules.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_agent_key"></a> [agent\_key](#input\_agent\_key) | Key of the DataHub agent that may use this role, as shown in the agent's settings in DataHub. Only runtime sessions of this agent (session ids "<agent\_key>.<id>") can assume the role. | `string` | n/a | yes |
+| <a name="input_bedrock_model_access"></a> [bedrock\_model\_access](#input\_bedrock\_model\_access) | Allow the role to invoke Bedrock models (bedrock:InvokeModel and bedrock:InvokeModelWithResponseStream on bedrock\_model\_arns). The agent's model calls run as this role, so turn it off only if you grant model access another way, e.g. in managed\_policy\_arns. | `bool` | `true` | no |
+| <a name="input_bedrock_model_arns"></a> [bedrock\_model\_arns](#input\_bedrock\_model\_arns) | Model ARNs the role may invoke: the inference profiles and foundation models the agent uses. Defaults to any foundation model in any region plus this account's inference profiles and application inference profiles, the same as the universal execution role. A cross-region inference profile needs its foundation models in every region it routes to (use a * region). | `list(string)` | `null` | no |
 | <a name="input_inline_policies"></a> [inline\_policies](#input\_inline\_policies) | Inline permissions policies for what this agent may do as this role, e.g. read one S3 bucket: a map of policy name to policy JSON. Keys must be known at plan time; values may come from resources created in the same apply. | `map(string)` | `{}` | no |
 | <a name="input_managed_policy_arns"></a> [managed\_policy\_arns](#input\_managed\_policy\_arns) | Managed policies to attach to the role: a map of any static key to policy ARN. Keys must be known at plan time; values may come from resources created in the same apply. | `map(string)` | `{}` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name of the role. Defaults to "<prefix>-<region>-run-as-<agent\_key>". IAM role names are unique per account and at most 64 characters. | `string` | `null` | no |
@@ -93,6 +109,7 @@ No modules.
 
 | Name | Description |
 |------|-------------|
+| <a name="output_bedrock_policy_json"></a> [bedrock\_policy\_json](#output\_bedrock\_policy\_json) | The role's Bedrock model policy, or null when bedrock\_model\_access is false. |
 | <a name="output_role_arn"></a> [role\_arn](#output\_role\_arn) | ARN of the run-as role. Paste it into the agent's "Run as role" setting in DataHub. |
 | <a name="output_role_name"></a> [role\_name](#output\_role\_name) | Name of the run-as role. |
 | <a name="output_trust_policy_json"></a> [trust\_policy\_json](#output\_trust\_policy\_json) | The role's trust policy. |

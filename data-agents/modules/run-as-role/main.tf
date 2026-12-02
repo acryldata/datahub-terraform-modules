@@ -5,13 +5,24 @@
 # so CloudTrail shows which run used the role.
 locals {
   # arn:<partition>:iam::<account>:role/<prefix>/<region>/<name>
-  exec_role = regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/(?P<prefix>[a-z][a-z0-9]{1,9})/(?P<region>[a-z0-9-]+)/[^/]+$", var.universal_exec_role_arn)
+  exec_role = regex("^arn:(?P<partition>aws[a-z-]*):iam::(?P<account>[0-9]{12}):role/(?P<prefix>[a-z][a-z0-9]{1,9})/(?P<region>[a-z0-9-]+)/[^/]+$", var.universal_exec_role_arn)
 
   # The universal execution role may assume only roles under this path.
   path = "/${local.exec_role.prefix}/${local.exec_role.region}/run-as/"
   # "run-as-" keeps agent keys such as "deployer" from colliding with the
   # foundation's own role names, which are unique per account whatever the path.
   name = coalesce(var.name, "${local.exec_role.prefix}-${local.exec_role.region}-run-as-${var.agent_key}")
+
+  # Claude Code in the universal runtime calls Bedrock as this role for the whole
+  # run, so the role needs model access besides what the agent itself does. The
+  # default matches the universal execution role's: any foundation model in any
+  # region (cross-region inference profiles route there) and this account's
+  # inference profiles.
+  bedrock_model_arns = coalesce(var.bedrock_model_arns, [
+    "arn:${local.exec_role.partition}:bedrock:*::foundation-model/*",
+    "arn:${local.exec_role.partition}:bedrock:*:${local.exec_role.account}:inference-profile/*",
+    "arn:${local.exec_role.partition}:bedrock:*:${local.exec_role.account}:application-inference-profile/*",
+  ])
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -61,6 +72,26 @@ resource "aws_iam_role" "this" {
       error_message = "Role name \"${local.name}\" is longer than 64 characters. Set name to a shorter one."
     }
   }
+}
+
+data "aws_iam_policy_document" "bedrock" {
+  statement {
+    sid    = "InvokeModels"
+    effect = "Allow"
+    actions = [
+      "bedrock:InvokeModel",
+      "bedrock:InvokeModelWithResponseStream",
+    ]
+    resources = local.bedrock_model_arns
+  }
+}
+
+resource "aws_iam_role_policy" "bedrock" {
+  count = var.bedrock_model_access ? 1 : 0
+
+  name   = "bedrock-invoke-models"
+  role   = aws_iam_role.this.id
+  policy = data.aws_iam_policy_document.bedrock.json
 }
 
 resource "aws_iam_role_policy" "this" {
