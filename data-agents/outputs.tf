@@ -42,18 +42,3 @@ output "agent_exec_boundary_arn" {
   description = "ARN of the agent permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data."
   value       = aws_iam_policy.agent_exec_boundary.arn
 }
-
-output "memory_exec_role_arn" {
-  description = "ARN of the shared AgentCore Memory execution role."
-  value       = aws_iam_role.memory_exec.arn
-}
-
-output "artifact_bucket_name" {
-  description = "Name of the versioned agent artifact bucket."
-  value       = aws_s3_bucket.this["artifacts"].id
-}
-
-output "state_bucket_name" {
-  description = "Name of the bucket for the per-agent Terraform state."
-  value       = aws_s3_bucket.this["tfstate"].id
-}

@@ -5,18 +5,9 @@ locals {
     "arn:${local.partition}:bedrock:*:${local.account_id}:application-inference-profile/*",
   ]
   region_only = { StringEquals = { "aws:RequestedRegion" = local.region } }
-  token_actions = [
-    "bedrock-agentcore:GetWorkloadAccessToken",
-    "bedrock-agentcore:GetWorkloadAccessTokenForJWT",
-    "bedrock-agentcore:GetWorkloadAccessTokenForUserId",
-    "bedrock-agentcore:GetResourceApiKey",
-    "bedrock-agentcore:GetResourceOauth2Token",
-  ]
-  own_tenant = { StringEquals = { "aws:ResourceTag/dpa:tenant" = "$${aws:PrincipalTag/dpa:tenant}" } }
 
-  # The most any agent execution role may ever do, including the universal
-  # runtime's, whatever its own policy says. Memory and tokens are further limited
-  # to the role's own dpa:tenant (ABAC).
+  # The most the universal runtime's execution role may ever do, whatever its own
+  # policy says: the same actions, on the same or wider resources.
   boundary_statements = concat(
     [
       {
@@ -25,21 +16,13 @@ locals {
         Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
         Resource = local.bedrock_models
       },
-      # Container-image agents only, and only from "<prefix>" repositories.
-      {
-        Sid      = "PullAgentImages"
-        Effect   = "Allow"
-        Action   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
-        Resource = "arn:${local.partition}:ecr:${local.region}:${local.account_id}:repository/${local.p}*"
-      },
     ],
-    # DataHub's own images (the universal base image), only from its data-agents/*
-    # repositories in this region.
+    # DataHub's universal base image, only from its registry in this region.
     var.agent_image_registry_account_id == "" ? [] : [{
       Sid      = "PullDataHubAgentImages"
       Effect   = "Allow"
       Action   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
-      Resource = "arn:${local.partition}:ecr:${local.region}:${var.agent_image_registry_account_id}:repository/data-agents/*"
+      Resource = "arn:${local.partition}:ecr:${local.region}:${var.agent_image_registry_account_id}:repository/data-agents/universal"
     }],
     [
       {
@@ -90,53 +73,8 @@ locals {
       {
         Sid      = "AssumeRunAsRoles"
         Effect   = "Allow"
-        Action   = ["sts:AssumeRole", "sts:TagSession"]
+        Action   = "sts:AssumeRole"
         Resource = "${local.iam_prefix}:role${local.iam_path}run-as/*"
-      },
-      # Tenant isolation (ABAC): an agent role reaches workload identities,
-      # credential providers and memories only when their dpa:tenant tag matches its
-      # own. The shared directory and token vault carry no tags, so they're allowed
-      # separately.
-      {
-        Sid    = "SharedIdentityContainers"
-        Effect = "Allow"
-        Action = local.token_actions
-        Resource = [
-          "${local.agentcore_arn}:workload-identity-directory/default",
-          "${local.agentcore_arn}:token-vault/default",
-        ]
-      },
-      {
-        Sid    = "OwnTenantTokens"
-        Effect = "Allow"
-        Action = local.token_actions
-        Resource = [
-          "${local.agentcore_arn}:workload-identity-directory/default/workload-identity/${local.p}_*",
-          "${local.agentcore_arn}:token-vault/default/apikeycredentialprovider/${local.p}_*",
-          "${local.agentcore_arn}:token-vault/default/oauth2credentialprovider/${local.p}_*",
-        ]
-        Condition = local.own_tenant
-      },
-      {
-        Sid    = "AgentMemory"
-        Effect = "Allow"
-        Action = [
-          "bedrock-agentcore:CreateEvent",
-          "bedrock-agentcore:GetEvent",
-          "bedrock-agentcore:ListEvents",
-          "bedrock-agentcore:DeleteEvent",
-          "bedrock-agentcore:ListActors",
-          "bedrock-agentcore:ListSessions",
-          "bedrock-agentcore:GetMemoryRecord",
-          "bedrock-agentcore:ListMemoryRecords",
-          "bedrock-agentcore:RetrieveMemoryRecords",
-          "bedrock-agentcore:BatchCreateMemoryRecords",
-          "bedrock-agentcore:BatchUpdateMemoryRecords",
-          "bedrock-agentcore:BatchDeleteMemoryRecords",
-          "bedrock-agentcore:DeleteMemoryRecord",
-        ]
-        Resource  = "${local.agentcore_arn}:memory/${local.p}_*"
-        Condition = local.own_tenant
       },
     ],
   )
@@ -196,7 +134,7 @@ locals {
     {
       Sid      = "AssumeRunAsRoles"
       Effect   = "Allow"
-      Action   = ["sts:AssumeRole", "sts:TagSession"]
+      Action   = "sts:AssumeRole"
       Resource = "${local.iam_prefix}:role${local.iam_path}run-as/*"
     },
   ]
@@ -211,8 +149,8 @@ locals {
   # Everything DataHub may do in this account: roll the universal runtime's image
   # and move its endpoints, pass its one execution role, and read the deployer
   # role's own tags. UpdateAgentRuntime has no condition key for the image; the
-  # boundary limits what the execution role can pull to DataHub's data-agents/*
-  # repositories.
+  # boundary limits what the execution role can pull to DataHub's
+  # data-agents/universal repository.
   deployer_statements = [
     {
       Sid    = "RollBaseImage"
@@ -279,43 +217,9 @@ locals {
 resource "aws_iam_policy" "agent_exec_boundary" {
   name        = "${local.iam_name}-agent-exec-boundary"
   path        = local.iam_path
-  description = "Permission boundary for data plane agent execution roles."
+  description = "Permissions boundary for the DataHub universal runtime's execution role."
   policy      = jsonencode({ Version = "2012-10-17", Statement = local.boundary_statements })
   tags        = local.tags
-}
-
-# Shared role AgentCore Memory uses for long-term extraction strategies.
-resource "aws_iam_role" "memory_exec" {
-  name                 = "${local.iam_name}-memory-exec"
-  path                 = local.iam_path
-  description          = "AgentCore Memory execution role for data plane agents."
-  max_session_duration = 3600
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "bedrock-agentcore.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-      Condition = {
-        StringEquals = { "aws:SourceAccount" = local.account_id }
-        ArnLike      = { "aws:SourceArn" = "${local.agentcore_arn}:*" }
-      }
-    }]
-  })
-  tags = local.tags
-}
-
-resource "aws_iam_role_policy" "memory_exec" {
-  name = "invoke-models"
-  role = aws_iam_role.memory_exec.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-      Resource = slice(local.bedrock_models, 0, 2)
-    }]
-  })
 }
 
 # The universal runtime's execution role. Every catalog agent runs under it, capped

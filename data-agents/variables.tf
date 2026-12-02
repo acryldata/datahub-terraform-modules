@@ -78,7 +78,7 @@ variable "vpc_config" {
 }
 
 variable "agent_image_registry_account_id" {
-  description = "DataHub's image registry account. The agent boundary lets execution roles pull its data-agents/* images in this region. Change it only when DataHub asks; empty allows no cross-account pulls and needs base_image_uri unset."
+  description = "DataHub's image registry account. The execution role and its boundary may pull its data-agents/universal image in this region. Change it only when DataHub asks; empty allows no cross-account pulls and needs base_image_uri unset."
   type        = string
   default     = "795586375822"
   nullable    = false
@@ -106,24 +106,13 @@ variable "transaction_search_indexing_percentage" {
   }
 }
 
-variable "noncurrent_artifact_retention_days" {
-  description = "Days to keep superseded object versions in the artifact bucket."
-  type        = number
-  default     = 365
-
-  validation {
-    condition     = var.noncurrent_artifact_retention_days >= 1
-    error_message = "noncurrent_artifact_retention_days must be at least 1."
-  }
-}
-
 variable "tags" {
   description = "Tags for every resource the module creates, on top of the provider's default_tags. IAM accepts only letters, digits, spaces and _ . : / = + - @ in tag keys and values."
   type        = map(string)
   default     = {}
 
   validation {
-    # dpa: keys carry the foundation's own markers and tenant isolation (ABAC).
+    # dpa: keys carry the foundation's own markers, which DataHub reads.
     condition     = alltrue([for k in keys(var.tags) : !startswith(k, "dpa:")])
     error_message = "tags must not use keys starting with \"dpa:\"; the foundation sets those itself."
   }

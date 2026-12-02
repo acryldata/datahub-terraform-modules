@@ -30,10 +30,7 @@ resource "aws_bedrockagentcore_agent_runtime" "universal" {
     max_lifetime                 = 28800
   }
 
-  tags = merge(local.tags, {
-    "dpa:managed" = "true"
-    "dpa:role"    = "universal"
-  })
+  tags = local.tags
 
   timeouts {
     create = var.timeouts.create

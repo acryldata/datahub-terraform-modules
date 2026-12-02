@@ -70,6 +70,24 @@ run "with_runtime" {
   }
 }
 
+run "boundary_matches_execution_role" {
+  command = plan
+
+  variables {
+    base_image_uri = "795586375822.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  }
+
+  # Every action the execution role is allowed is also inside the boundary, and the
+  # boundary allows nothing the role doesn't use.
+  assert {
+    condition = (
+      toset(flatten([for s in jsondecode(aws_iam_role_policy.universal_exec[0].policy).Statement : s.Action])) ==
+      toset(flatten([for s in jsondecode(aws_iam_policy.agent_exec_boundary.policy).Statement : s.Action]))
+    )
+    error_message = "The boundary's actions should be exactly the execution role's."
+  }
+}
+
 run "vpc_is_rejected" {
   command = plan
 
