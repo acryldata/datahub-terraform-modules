@@ -59,8 +59,8 @@ resource "aws_bedrockagentcore_agent_runtime" "universal" {
 # "previous" keeps the last good version warm for an instant rollback. Both start at
 # version 1, the one Terraform creates; DataHub moves them afterwards, so the version
 # is ignored after create. Terraform creates them only once the runtime resource is
-# complete, which the provider waits for (version 1 READY): unlike CloudFormation,
-# it does not hand the runtime's id to dependants early.
+# complete, which the provider waits for (version 1 READY): AgentCore rejects an
+# endpoint on a version that isn't READY yet.
 # AgentCore takes one change to a runtime at a time ("being modified by another
 # operation"), so previous is created after stable.
 resource "aws_bedrockagentcore_agent_runtime_endpoint" "stable" {

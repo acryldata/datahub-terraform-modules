@@ -27,13 +27,13 @@ output "previous_endpoint_arn" {
 }
 
 output "foundation_version" {
-  description = "Version of the installed foundation, the same as the quick-create template's (template.yaml). Also the deployer role's dpa:foundation-version tag."
-  value       = local.template_version
+  description = "Version of the installed foundation. Also the deployer role's dpa:foundation-version tag."
+  value       = local.foundation_version
 }
 
 output "universal_exec_role_arn" {
-  description = "ARN of the universal runtime's execution role. Run-as roles (modules/run-as-role) trust it. The role exists only with base_image_uri set."
-  value       = local.universal_exec_role_arn
+  description = "ARN of the universal runtime's execution role. Run-as roles (modules/run-as-role) trust it. Null without base_image_uri, since the role doesn't exist then."
+  value       = local.runtime ? local.universal_exec_role_arn : null
   # Known at plan time. Waits for the role, so run-as roles are created after it.
   depends_on = [aws_iam_role.universal_exec]
 }
@@ -54,16 +54,6 @@ output "artifact_bucket_name" {
 }
 
 output "state_bucket_name" {
-  description = "Name of the bucket for the per-agent stacks' Terraform state."
+  description = "Name of the bucket for the per-agent Terraform state."
   value       = aws_s3_bucket.this["tfstate"].id
-}
-
-output "template_version" {
-  description = "Version of the foundation in this module release. Kept for compatibility; the same as foundation_version."
-  value       = local.template_version
-}
-
-output "published_template_url" {
-  description = "URL where DataHub publishes the same foundation as a CloudFormation template, for the quick-create link."
-  value       = local.published_template_url
 }

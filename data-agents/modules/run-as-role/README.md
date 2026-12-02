@@ -60,7 +60,7 @@ module "run_as_s3_reader" {
 }
 ```
 
-If you installed the foundation with the CloudFormation quick-create link, take `universal_exec_role_arn` from the stack's `UniversalExecRoleArn` output; see [example/](example).
+If the foundation is managed elsewhere (another Terraform state, for example), pass its `universal_exec_role_arn` output, `arn:aws:iam::<account>:role/<name_prefix>/<region>/<name_prefix>-<region>-universal-exec`; see [example/](example).
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements

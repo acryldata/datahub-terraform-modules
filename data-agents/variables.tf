@@ -30,7 +30,7 @@ variable "tenant_id" {
 }
 
 variable "base_image_uri" {
-  description = "DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role. Change it only when DataHub asks, because an update with an older digest rolls the runtime back. Leave null to install the foundation without the runtime (for example, before DataHub's image is available); setting it later creates the runtime, and unsetting it again deletes the runtime."
+  description = "DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role, and the module ignores changes to this value (it never rolls the image back or forward). Leave null to install the foundation without the runtime (for example, before DataHub's image is available); setting it later creates the runtime, and unsetting it again deletes the runtime."
   type        = string
   default     = null
 
@@ -118,7 +118,7 @@ variable "noncurrent_artifact_retention_days" {
 }
 
 variable "tags" {
-  description = "Tags for every resource the module creates. Characters AWS rejects in IAM tags (anything but letters, digits, spaces and _ . : / = + - @) are dropped, here and in the provider's default tags."
+  description = "Tags for every resource the module creates, on top of the provider's default_tags. IAM accepts only letters, digits, spaces and _ . : / = + - @ in tag keys and values."
   type        = map(string)
   default     = {}
 

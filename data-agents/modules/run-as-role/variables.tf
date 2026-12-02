@@ -15,7 +15,7 @@ variable "universal_exec_role_arn" {
 
   validation {
     condition     = can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/[a-z][a-z0-9]{1,9}/[a-z0-9-]+/[^/]+$", var.universal_exec_role_arn))
-    error_message = "universal_exec_role_arn must be the foundation's universal execution role, arn:aws:iam::<account>:role/<prefix>/<region>/<name>."
+    error_message = "universal_exec_role_arn must be the foundation's universal execution role, arn:aws:iam::<account>:role/<prefix>/<region>/<name>. The data-agents module's output is null until base_image_uri is set."
   }
 }
 

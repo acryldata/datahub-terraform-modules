@@ -1,6 +1,5 @@
-# Versioned agent artifacts, and Terraform state for the per-agent stacks (S3
-# native locking). The template retains both buckets when its stack is deleted;
-# here, `terraform destroy` deletes them only when they are empty, because
+# Versioned agent artifacts, and Terraform state for each agent's resources (S3
+# native locking). `terraform destroy` deletes them only when they are empty, because
 # force_destroy is off.
 locals {
   buckets = {

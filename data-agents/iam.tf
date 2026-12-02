@@ -370,7 +370,7 @@ resource "aws_iam_role" "deployer" {
   assume_role_policy   = jsonencode({ Version = "2012-10-17", Statement = local.deployer_trust_statements })
   tags = merge(
     local.tags,
-    { "dpa:foundation-version" = local.template_version },
+    { "dpa:foundation-version" = local.foundation_version },
     local.runtime ? { "dpa:universal-runtime-id" = aws_bedrockagentcore_agent_runtime.universal[0].agent_runtime_id } : {},
   )
 }
@@ -382,10 +382,10 @@ resource "terraform_data" "checks" {
       condition     = !local.vpc || try(length(var.vpc_config.subnet_ids) > 0 && length(var.vpc_config.security_group_ids) > 0, false)
       error_message = "network_mode = \"VPC\" needs vpc_config with at least one subnet and one security group."
     }
-    # Template version 3 creates a PUBLIC runtime only; the module matches it.
+    # Foundation version 3 creates a PUBLIC runtime only.
     precondition {
       condition     = !local.vpc
-      error_message = "This release supports network_mode = \"PUBLIC\" only, like the quick-create template. VPC mode needs a later release."
+      error_message = "This release supports network_mode = \"PUBLIC\" only. VPC mode needs a later release."
     }
   }
 }

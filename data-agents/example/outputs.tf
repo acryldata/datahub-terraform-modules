@@ -20,7 +20,7 @@ output "previous_endpoint_arn" {
 }
 
 output "foundation_version" {
-  description = "Installed foundation template version."
+  description = "Installed foundation version."
   value       = module.data_agents.foundation_version
 }
 
