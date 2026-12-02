@@ -76,7 +76,7 @@ DataHub rolls the runtime's image after install, so the module ignores `base_ima
 
 ## Tags
 
-`tags` and the AWS provider's `default_tags` go on every resource. IAM accepts only letters, digits, spaces and `_ . : / = + - @` in tag keys and values, so a comma, parentheses or `&` in either fails the apply.
+`tags` and the AWS provider's `default_tags` go on every resource. IAM accepts only letters, digits, spaces and `_ . : / = + - @` in tag keys and values, so a comma, parentheses or `&` in either fails: in `tags`, at plan; in `default_tags`, at apply.
 
 ## Uninstalling
 

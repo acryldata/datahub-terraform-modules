@@ -116,6 +116,12 @@ variable "tags" {
     condition     = alltrue([for k in keys(var.tags) : !startswith(k, "dpa:")])
     error_message = "tags must not use keys starting with \"dpa:\"; the foundation sets those itself."
   }
+
+  # IAM rejects other characters at apply time (a comma, for example); fail at plan.
+  validation {
+    condition     = alltrue([for k, v in var.tags : can(regex("^[\\p{L}\\p{Z}\\p{N}_.:/=+@-]*$", k)) && can(regex("^[\\p{L}\\p{Z}\\p{N}_.:/=+@-]*$", v))])
+    error_message = "tags keys and values may only contain letters, digits, spaces and _ . : / = + - @ (IAM rejects anything else, such as a comma)."
+  }
 }
 
 variable "timeouts" {

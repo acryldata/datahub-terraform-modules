@@ -100,3 +100,13 @@ run "vpc_is_rejected" {
 
   expect_failures = [terraform_data.checks]
 }
+
+run "bad_tag_is_rejected" {
+  command = plan
+
+  variables {
+    tags = { Description = "runtime, deployer" }
+  }
+
+  expect_failures = [var.tags]
+}
