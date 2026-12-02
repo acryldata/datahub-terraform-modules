@@ -125,7 +125,7 @@ No modules.
 | <a name="input_stack_name"></a> [stack\_name](#input\_stack\_name) | Name of the CloudFormation stack. Defaults to "<name\_prefix>-agentcore-foundation". | `string` | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags for the stack. CloudFormation propagates them to the resources it creates. | `map(string)` | `{}` | no |
 | <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | DataHub tenant this account serves, as shown on DataHub's account linking page. DataHub may invoke the universal runtime only from a session tagged with this tenant. | `string` | n/a | yes |
-| <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes. | <pre>object({<br/>    create = optional(string, "60m")<br/>    update = optional(string, "60m")<br/>    delete = optional(string, "60m")<br/>  })</pre> | `{}` | no |
+| <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes; AgentCore's delete handlers may take much longer. | <pre>object({<br/>    create = optional(string, "60m")<br/>    update = optional(string, "60m")<br/>    delete = optional(string, "130m")<br/>  })</pre> | `{}` | no |
 | <a name="input_vpc_config"></a> [vpc\_config](#input\_vpc\_config) | Subnets and security groups for the universal runtime when network\_mode is VPC. The subnets need a route to the AWS APIs AgentCore uses (Bedrock, ECR, CloudWatch Logs, STS) and to your DataHub instance. | <pre>object({<br/>    subnet_ids         = list(string)<br/>    security_group_ids = list(string)<br/>  })</pre> | `null` | no |
 
 ## Outputs

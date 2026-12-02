@@ -118,11 +118,11 @@ variable "tags" {
 }
 
 variable "timeouts" {
-  description = "Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes."
+  description = "Create, update and delete timeouts for the stack. Creating the runtime and its endpoints takes about 10 minutes; AgentCore's delete handlers may take much longer."
   type = object({
     create = optional(string, "60m")
     update = optional(string, "60m")
-    delete = optional(string, "60m")
+    delete = optional(string, "130m")
   })
   default = {}
 }
