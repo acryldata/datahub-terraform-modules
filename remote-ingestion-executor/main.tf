@@ -36,7 +36,7 @@ module "ecs_service" {
 
   volume = var.readonly_root_filesystem ? { tmp = {} } : {}
 
-  enable_execute_command   = coalesce(var.enable_execute_command, !var.readonly_root_filesystem)
+  enable_execute_command   = var.enable_execute_command && !var.readonly_root_filesystem
   requires_compatibilities = var.requires_compatibilities
 
   subnet_ids           = var.subnet_ids
@@ -66,7 +66,7 @@ module "ecs_service" {
       mount_points = var.readonly_root_filesystem ? [
         { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }
       ] : []
-      linux_parameters = { initProcessEnabled = coalesce(var.enable_execute_command, true) }
+      linux_parameters = { initProcessEnabled = var.enable_execute_command }
 
       secrets = var.secrets
 

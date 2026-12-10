@@ -225,13 +225,13 @@ variable "desired_count" {
 }
 
 variable "enable_execute_command" {
-  description = "Specifies whether to enable Amazon ECS Exec for the tasks within the service. Default: on, or off when readonly_root_filesystem is true (ECS Exec does not support a read-only root filesystem)"
+  description = "Specifies whether to enable Amazon ECS Exec for the tasks within the service. Always off when readonly_root_filesystem is true (ECS Exec does not support a read-only root filesystem)"
   type        = bool
-  default     = null
+  default     = true
 }
 
 variable "readonly_root_filesystem" {
-  description = "Run the executor with a read-only root filesystem. Adds a writable /tmp volume on the task's ephemeral storage, sets HOME=/tmp and UV_CACHE_DIR=/tmp/uv-cache unless set in environment, and turns ECS Exec off unless enable_execute_command is set"
+  description = "Run the executor with a read-only root filesystem. Adds a writable /tmp volume on the task's ephemeral storage, sets HOME=/tmp and UV_CACHE_DIR=/tmp/uv-cache unless set in environment, and turns ECS Exec off"
   type        = bool
   default     = false
 }
