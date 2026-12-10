@@ -28,13 +28,15 @@ module "ecs_service" {
   task_exec_ssm_param_arns    = var.task_exec_ssm_param_arns
   task_exec_secret_arns       = var.task_exec_secret_arns
 
-  cpu    = var.cpu
-  memory = var.memory
+  cpu               = var.cpu
+  memory            = var.memory
   ephemeral_storage = var.ephemeral_storage == null ? tomap({}) : tomap({ size_in_gib = var.ephemeral_storage.size_in_gib })
   desired_count     = var.desired_count
   launch_type       = "FARGATE"
 
-  enable_execute_command   = var.enable_execute_command
+  volume = var.readonly_root_filesystem ? { tmp = {} } : {}
+
+  enable_execute_command   = coalesce(var.enable_execute_command, !var.readonly_root_filesystem)
   requires_compatibilities = var.requires_compatibilities
 
   subnet_ids           = var.subnet_ids
@@ -60,7 +62,11 @@ module "ecs_service" {
       enable_cloudwatch_logging   = var.enable_cloudwatch_logging
       create_cloudwatch_log_group = var.create_cloudwatch_log_group
       log_configuration           = var.log_configuration
-      readonly_root_filesystem    = false
+      readonly_root_filesystem    = var.readonly_root_filesystem
+      mount_points = var.readonly_root_filesystem ? [
+        { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }
+      ] : []
+      linux_parameters = { initProcessEnabled = coalesce(var.enable_execute_command, true) }
 
       secrets = var.secrets
 
@@ -161,7 +167,12 @@ module "ecs_service" {
           name  = "AWS_REGION"
           value = data.aws_region.current.name
         },
-      ])
+        ], var.readonly_root_filesystem ? [
+        for e in [
+          { name = "HOME", value = "/tmp" },
+          { name = "UV_CACHE_DIR", value = "/tmp/uv-cache" },
+        ] : e if !contains(var.environment[*].name, e.name)
+      ] : [])
     }
   }
 
