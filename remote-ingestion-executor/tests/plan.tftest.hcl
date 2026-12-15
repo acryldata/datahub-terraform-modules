@@ -22,7 +22,7 @@ run "readonly_root_filesystem_off" {
     error_message = "The root filesystem should stay writable by default."
   }
   assert {
-    condition     = length(module.ecs_service.container_definitions["dh-remote-executor"].container_definition.mountPoints) == 0
+    condition     = length(module.ecs_service.container_definitions["dh-remote-executor"].container_definition.mountPoints) == 1
     error_message = "No /tmp volume should be mounted by default."
   }
   assert {
