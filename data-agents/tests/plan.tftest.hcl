@@ -1,4 +1,5 @@
-# Plan-time checks with a mocked AWS provider: no AWS access needed.
+# Checks with a mocked AWS provider: no AWS access needed. Most runs plan; the two
+# that read the invoke policies apply (mocked), since those name ARNs known only then.
 #   terraform init -backend=false && terraform test
 
 mock_provider "aws" {
@@ -14,31 +15,51 @@ mock_provider "aws" {
     target = data.aws_partition.current
     values = { partition = "aws" }
   }
-}
 
-# Known at plan, so the invoke policies (which name these ARNs) can be checked.
-override_resource {
-  target          = aws_bedrockagentcore_agent_runtime.universal
-  override_during = plan
-  values = {
-    agent_runtime_id  = "dpa_universal-abcdefghij"
-    agent_runtime_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/dpa_universal-abcdefghij"
+  # Valid ARNs for the runs that apply (mocked, no AWS) to check the invoke policies,
+  # which name these ARNs. No override_during: it needs Terraform 1.11, and init
+  # parses this file with whatever Terraform the caller runs.
+  override_resource {
+    target = aws_bedrockagentcore_agent_runtime.universal
+    values = {
+      agent_runtime_id  = "dpa_universal-abcdefghij"
+      agent_runtime_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/dpa_universal-abcdefghij"
+    }
   }
-}
 
-override_resource {
-  target          = aws_bedrockagentcore_agent_runtime_endpoint.stable
-  override_during = plan
-  values = {
-    agent_runtime_endpoint_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/dpa_universal-abcdefghij/runtime-endpoint/stable"
+  override_resource {
+    target = aws_bedrockagentcore_agent_runtime_endpoint.stable
+    values = {
+      agent_runtime_endpoint_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/dpa_universal-abcdefghij/runtime-endpoint/stable"
+    }
   }
-}
 
-override_resource {
-  target          = aws_bedrockagentcore_agent_runtime_endpoint.previous
-  override_during = plan
-  values = {
-    agent_runtime_endpoint_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/dpa_universal-abcdefghij/runtime-endpoint/previous"
+  # Applying needs real-looking ARNs for these too (a permissions boundary, an attachment).
+  override_resource {
+    target = aws_iam_policy.agent_exec_boundary
+    values = { arn = "arn:aws:iam::123456789012:policy/dpa/us-west-2/dpa-us-west-2-agent-exec-boundary" }
+  }
+
+  override_resource {
+    target = aws_iam_policy.deployer
+    values = { arn = "arn:aws:iam::123456789012:policy/dpa/us-west-2/dpa-us-west-2-agent-deployer" }
+  }
+
+  override_resource {
+    target = aws_iam_role.universal_exec
+    values = { arn = "arn:aws:iam::123456789012:role/dpa/us-west-2/dpa-us-west-2-universal-exec" }
+  }
+
+  override_resource {
+    target = aws_iam_role.deployer
+    values = { arn = "arn:aws:iam::123456789012:role/dpa/us-west-2/dpa-us-west-2-deployer" }
+  }
+
+  override_resource {
+    target = aws_bedrockagentcore_agent_runtime_endpoint.previous
+    values = {
+      agent_runtime_endpoint_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/dpa_universal-abcdefghij/runtime-endpoint/previous"
+    }
   }
 }
 
@@ -188,7 +209,8 @@ run "image_from_another_region_is_rejected" {
 # tenant_id/external_id, the form from before tenants, render exactly what they
 # rendered then, so existing installs plan with no changes.
 run "one_tenant_form_is_unchanged" {
-  command = plan
+  # apply (mocked): the invoke policies name ARNs known only after apply.
+  command = apply
 
   variables {
     base_image_uri = "795586375822.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
@@ -244,7 +266,8 @@ run "one_tenant_in_tenants_matches_the_old_form" {
 }
 
 run "several_tenants" {
-  command = plan
+  # apply (mocked): the invoke policies name ARNs known only after apply.
+  command = apply
 
   variables {
     tenant_id      = null
@@ -349,3 +372,4 @@ run "too_many_tenants_is_rejected" {
 
   expect_failures = [aws_iam_role.deployer]
 }
+
