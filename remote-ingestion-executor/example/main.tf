@@ -1,6 +1,6 @@
 locals {
   datahub = {
-    url       = "https://<your-company>.acryl.io/gms"
+    url = "https://<your-company>.acryl.io/gms"
   }
 }
 

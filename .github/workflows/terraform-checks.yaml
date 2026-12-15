@@ -1,0 +1,148 @@
+name: Terraform checks
+
+# Format-checks the whole repo and runs `terraform validate` in every module
+# dir (any dir holding *.tf files, including examples and submodules).
+#
+# The Terraform version comes from mise.toml, the single place it's pinned.
+# Nothing here needs credentials: init runs with -backend=false and validate
+# never calls a provider API.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    name: Find modules
+    outputs:
+      modules: ${{ steps.find.outputs.modules }}
+      terraform_version: ${{ steps.version.outputs.terraform_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout source code
+        with:
+          persist-credentials: false
+
+      - name: Read Terraform version from mise.toml
+        id: version
+        run: |
+          version=$(sed -nE 's/^terraform[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' mise.toml)
+          if [ -z "$version" ]; then
+            echo "::error file=mise.toml::could not read the terraform version"
+            exit 1
+          fi
+          echo "terraform_version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Find module dirs
+        id: find
+        run: |
+          json=$(find . -name '*.tf' -not -path './.git/*' -not -path '*/.terraform/*' -printf '%h\n' |
+            sed 's|^\./||' | LC_ALL=C sort -u | jq -Rc '[inputs | select(. != "")]' --null-input)
+          echo "Modules: $json"
+          echo "modules=$json" >> "$GITHUB_OUTPUT"
+
+  # Independent of `discover` on purpose: a job skipped because a job it needs
+  # failed counts as passing for a required check.
+  fmt:
+    runs-on: ubuntu-latest
+    name: terraform fmt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout source code
+        with:
+          persist-credentials: false
+
+      - name: Read Terraform version from mise.toml
+        id: version
+        run: |
+          version=$(sed -nE 's/^terraform[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' mise.toml)
+          if [ -z "$version" ]; then
+            echo "::error file=mise.toml::could not read the terraform version"
+            exit 1
+          fi
+          echo "terraform_version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        name: Setup Terraform
+        with:
+          terraform_version: ${{ steps.version.outputs.terraform_version }}
+          terraform_wrapper: false
+
+      - name: terraform fmt -check
+        run: |
+          if ! terraform fmt -check -recursive -diff; then
+            echo "::error::files above are not formatted; run 'terraform fmt -recursive' and commit the result"
+            exit 1
+          fi
+
+  validate:
+    needs: discover
+    if: needs.discover.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    name: terraform validate (${{ matrix.module }})
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.discover.outputs.modules) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    env:
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout source code
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        name: Setup Terraform
+        with:
+          terraform_version: ${{ needs.discover.outputs.terraform_version }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: terraform init -backend=false -input=false
+
+      - name: terraform validate
+        run: terraform validate
+
+  # One stable check name to require in branch protection: the matrix job
+  # names change as modules are added. Passes only if discovery and every
+  # validate job succeeded.
+  validate-summary:
+    needs: [discover, validate]
+    if: always()
+    runs-on: ubuntu-latest
+    name: terraform validate
+    permissions: {}
+    steps:
+      - name: Check validate results
+        env:
+          DISCOVER_RESULT: ${{ needs.discover.result }}
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+          MODULES: ${{ needs.discover.outputs.modules }}
+        run: |
+          echo "discover: $DISCOVER_RESULT, validate: $VALIDATE_RESULT"
+          if [ "$DISCOVER_RESULT" != "success" ]; then
+            echo "::error::finding modules did not succeed ($DISCOVER_RESULT)"
+            exit 1
+          fi
+          if [ "$VALIDATE_RESULT" = "success" ]; then
+            exit 0
+          fi
+          if [ "$VALIDATE_RESULT" = "skipped" ] && [ "$MODULES" = "[]" ]; then
+            echo "no modules to validate"
+            exit 0
+          fi
+          echo "::error::terraform validate did not succeed ($VALIDATE_RESULT); see the 'terraform validate (…)' jobs"
+          exit 1
