@@ -50,8 +50,9 @@ jobs:
           echo "Modules: $json"
           echo "modules=$json" >> "$GITHUB_OUTPUT"
 
+  # Independent of `discover` on purpose: a job skipped because a job it needs
+  # failed counts as passing for a required check.
   fmt:
-    needs: discover
     runs-on: ubuntu-latest
     name: terraform fmt
     steps:
@@ -60,10 +61,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read Terraform version from mise.toml
+        id: version
+        run: |
+          version=$(sed -nE 's/^terraform[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' mise.toml)
+          if [ -z "$version" ]; then
+            echo "::error file=mise.toml::could not read the terraform version"
+            exit 1
+          fi
+          echo "terraform_version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         name: Setup Terraform
         with:
-          terraform_version: ${{ needs.discover.outputs.terraform_version }}
+          terraform_version: ${{ steps.version.outputs.terraform_version }}
           terraform_wrapper: false
 
       - name: terraform fmt -check
