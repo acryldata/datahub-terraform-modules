@@ -58,6 +58,7 @@ The identity applying the module needs permission to create everything above: IA
 
 - **Isolation.** The deployer role's trust has one statement per tenant, pairing that tenant's external id with its `tenant` session tag. A DataHub session for one tenant can't assume the role with another tenant's external id. The invoke policies allow only sessions tagged with a listed tenant.
 - **Adding or removing a tenant** updates the deployer role's trust and the three invoke policies in place. Nothing is replaced, and the other tenants' links keep working.
+- **What tenants share.** Every listed tenant's agents run in the one universal runtime, under its one execution role. A [run-as role](modules/run-as-role) trusts an agent by its key, not by tenant, so an agent's run-as role is open to that agent in every listed tenant. List only tenants that may share that access, for example several DataHub tenants of one company. DataHub rolls the runtime's image from each tenant's link, so ask DataHub before listing a second tenant.
 - **No tenants.** `tenants` may be empty. The foundation is installed, but nobody can assume the deployer role or invoke the runtime until you add a tenant.
 - **How many.** Each tenant adds about 330 characters to the deployer role's trust policy. IAM's default quota is 2048 characters, about five tenants; raise "Role trust policy length" in Service Quotas (at most 4096, about eleven tenants) for more. The module fails at plan past 4096.
 - **`tenant_id` and `external_id`** are the one-tenant form from earlier releases. They still work and render exactly what they did, so an existing install plans with no changes. Moving the tenant into `tenants` changes nothing either. Don't list one tenant in both.
@@ -77,7 +78,7 @@ This release creates a `PUBLIC` runtime only. `network_mode = "VPC"` with `vpc_c
 ### Several regions or tenants
 
 - **Another region:** DataHub's base image is available in `us-west-2` only for now, and the runtime pulls it from its own region. Ask DataHub before installing in another region. Once the image is available there, apply the module again with a provider (or `region`) for that region and the `base_image_uri` DataHub gives you for it. Names include the region, so the same `name_prefix` works.
-- **Another tenant in the same account and region:** add it to `tenants` and apply. One install serves every tenant in the account and region; don't install it again.
+- **Another tenant in the same account and region:** add it to `tenants` and apply (see [Tenants](#tenants) for what tenants share). One install serves every tenant in the account and region; don't install it again.
 
 ## Upgrading
 
