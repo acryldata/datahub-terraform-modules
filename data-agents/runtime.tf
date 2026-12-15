@@ -115,19 +115,25 @@ resource "aws_bedrockagentcore_agent_runtime_endpoint" "previous" {
 }
 
 # Invoking checks the resource policies of both the runtime and the endpoint, so all
-# three carry the same grant: DataHub's manager role, from a session tagged with this
-# account's tenant. The DEFAULT endpoint has no policy, so it can't be invoked from
-# DataHub's account.
+# three carry the same grant: DataHub's manager role, from a session tagged with one
+# of this install's tenants. The DEFAULT endpoint has no policy, so it can't be
+# invoked from DataHub's account.
 locals {
   invoke_targets = local.runtime ? {
     runtime  = aws_bedrockagentcore_agent_runtime.universal[0].agent_runtime_arn
     stable   = aws_bedrockagentcore_agent_runtime_endpoint.stable[0].agent_runtime_endpoint_arn
     previous = aws_bedrockagentcore_agent_runtime_endpoint.previous[0].agent_runtime_endpoint_arn
   } : {}
+
+  # One tenant stays a plain string, as installs from before tenants have it. A
+  # tuple index, since a conditional can't return a string on one side and a list
+  # on the other.
+  invoke_tenants = [try(local.tenant_ids[0], null), local.tenant_ids][length(local.tenant_ids) == 1 ? 0 : 1]
 }
 
+# With no tenants there are no policies, so nothing outside this account can invoke.
 resource "aws_bedrockagentcore_resource_policy" "invoke" {
-  for_each = local.runtime ? toset(["runtime", "stable", "previous"]) : toset([])
+  for_each = local.runtime && length(local.tenant_ids) > 0 ? toset(["runtime", "stable", "previous"]) : toset([])
 
   region       = var.region
   resource_arn = local.invoke_targets[each.key]
@@ -141,7 +147,7 @@ resource "aws_bedrockagentcore_resource_policy" "invoke" {
       Resource  = local.invoke_targets[each.key]
       Condition = {
         ArnLike      = { "aws:PrincipalArn" = var.datahub_manager_role_arn }
-        StringEquals = { "aws:PrincipalTag/tenant" = var.tenant_id }
+        StringEquals = { "aws:PrincipalTag/tenant" = local.invoke_tenants }
       }
     }]
   })

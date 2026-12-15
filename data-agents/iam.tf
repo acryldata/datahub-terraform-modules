@@ -186,32 +186,35 @@ locals {
   # Trust the DataHub account and match the role by aws:PrincipalArn. Naming the
   # role directly as the principal would pin its unique ID, so the trust would
   # silently break if DataHub ever recreated that role.
-  deployer_trust_statements = [
-    # The tenant tag ties each manager session to one account link: a session for
-    # another tenant can't assume this role even with the external id.
-    {
-      Sid       = "AssumeWithExternalId"
+  # One statement per tenant pairs its external id with its tenant tag, so a
+  # session for one tenant can't assume this role with another tenant's external
+  # id. One tenant keeps the Sid installs from before tenants have.
+  deployer_trust_statements = concat(
+    [for i, t in local.tenant_ids : {
+      Sid       = length(local.tenant_ids) == 1 ? "AssumeWithExternalId" : "AssumeWithExternalId${i + 1}"
       Effect    = "Allow"
       Principal = { AWS = "arn:${local.partition}:iam::${local.manager_account_id}:root" }
       Action    = "sts:AssumeRole"
       Condition = {
         StringEquals = {
-          "sts:ExternalId"          = var.external_id
-          "aws:PrincipalTag/tenant" = var.tenant_id
+          "sts:ExternalId"          = local.tenants[t]
+          "aws:PrincipalTag/tenant" = t
         }
         ArnLike = { "aws:PrincipalArn" = var.datahub_manager_role_arn }
       }
-    },
+    }],
     # The manager's sessions carry cluster and tenant tags; transitive ones carry
     # on into the deployer session.
-    {
+    [{
       Sid       = "AcceptSessionTags"
       Effect    = "Allow"
       Principal = { AWS = "arn:${local.partition}:iam::${local.manager_account_id}:root" }
       Action    = "sts:TagSession"
       Condition = { ArnLike = { "aws:PrincipalArn" = var.datahub_manager_role_arn } }
-    },
-  ]
+    }],
+  )
+
+  deployer_trust_policy = jsonencode({ Version = "2012-10-17", Statement = local.deployer_trust_statements })
 }
 
 # Only with the runtime: it caps the universal execution role and nothing else.
@@ -274,12 +277,21 @@ resource "aws_iam_role" "deployer" {
   description = "Assumed by DataHub to roll the universal agent runtime's image."
   # A chained session (manager role, then this role) lasts at most one hour.
   max_session_duration = 3600
-  assume_role_policy   = jsonencode({ Version = "2012-10-17", Statement = local.deployer_trust_statements })
+  assume_role_policy   = local.deployer_trust_policy
   tags = merge(
     local.tags,
     { "dpa:foundation-version" = local.foundation_version },
     local.runtime ? { "dpa:universal-runtime-id" = aws_bedrockagentcore_agent_runtime.universal[0].agent_runtime_id } : {},
   )
+
+  lifecycle {
+    # IAM's role trust policy quota is 2048 characters by default and at most 4096
+    # (a Service Quotas increase); each tenant adds about 330.
+    precondition {
+      condition     = length(local.deployer_trust_policy) <= 4096
+      error_message = "The deployer role's trust policy would be ${length(local.deployer_trust_policy)} characters, over IAM's 4096 maximum: too many tenants for one install."
+    }
+  }
 }
 
 # Module-wide input checks that need more than one variable.
@@ -288,6 +300,14 @@ resource "terraform_data" "checks" {
     precondition {
       condition     = !local.vpc || try(length(var.vpc_config.subnet_ids) > 0 && length(var.vpc_config.security_group_ids) > 0, false)
       error_message = "network_mode = \"VPC\" needs vpc_config with at least one subnet and one security group."
+    }
+    precondition {
+      condition     = (var.tenant_id == null) == (var.external_id == null)
+      error_message = "tenant_id and external_id go together; prefer tenants."
+    }
+    precondition {
+      condition     = var.tenant_id == null || !contains(keys(var.tenants), coalesce(var.tenant_id, "-"))
+      error_message = "tenant_id is also a key of tenants: list it in tenants only."
     }
     # Foundation version 3 creates a PUBLIC runtime only.
     precondition {

@@ -10,8 +10,8 @@ Installs the DataHub Data Agents foundation in your AWS account: one Amazon Bedr
 - **Endpoints** `stable` and `previous`. DataHub always invokes `stable`; `previous` keeps the last good version warm for an instant rollback.
 - **Execution role** `<p>-<r>-universal-exec`, under the agent boundary. It may pull the `data-agents/universal` image from DataHub's registry, write its own logs, traces and metrics, invoke Bedrock models, and assume [run-as roles](modules/run-as-role) under `/<p>/<r>/run-as/`.
 - **Agent boundary** `<p>-<r>-agent-exec-boundary`: the most the execution role can ever do, whatever its own policy says.
-- **Deployer role** `<p>-<r>-deployer` and its policy `<p>-<r>-agent-deployer`, trusting DataHub's manager role with your `external_id`. See below for exactly what it can do.
-- **Invoke resource policies** on the runtime and both endpoints: DataHub's manager role may invoke and stop sessions, only from a session tagged with your `tenant_id`. The `DEFAULT` endpoint has no policy.
+- **Deployer role** `<p>-<r>-deployer` and its policy `<p>-<r>-agent-deployer`, trusting DataHub's manager role with each tenant's own external id (see [Tenants](#tenants)). See below for exactly what it can do.
+- **Invoke resource policies** on the runtime and both endpoints: DataHub's manager role may invoke and stop sessions, only from a session tagged with one of your `tenants`. The `DEFAULT` endpoint has no policy, and with no tenants there are no invoke policies at all.
 - **Transaction Search** (only if `enable_transaction_search`): the account's X-Ray Transaction Search setting.
 
 Terraform creates the endpoints only after the runtime's first version is ready, so no extra resource is needed for that ordering.
@@ -26,7 +26,7 @@ With the deployer role, DataHub can **only**:
 
 Everything else is explicitly denied, including creating or deleting runtimes, endpoints or IAM roles, changing resource policies, listing other runtimes, and invoking.
 
-With the invoke resource policies, DataHub's manager role can invoke and stop sessions on `stable` and `previous` of this runtime only, for your tenant only.
+With the invoke resource policies, DataHub's manager role can invoke and stop sessions on `stable` and `previous` of this runtime only, for the tenants you listed only.
 
 `UpdateAgentRuntime` has no IAM condition keys, so the deployer could also change the runtime's other settings (its network, lifecycle or inbound authorizer), not just its image. DataHub changes only the image. Every such call is in your CloudTrail.
 
@@ -41,15 +41,26 @@ module "data_agents" {
   source = "github.com/acryldata/datahub-terraform-modules//data-agents?ref=<tag>"
 
   datahub_manager_role_arn = "<from DataHub>"
-  external_id              = "<from DataHub>"
-  tenant_id                = "<from DataHub>"
   base_image_uri           = "<from DataHub>"
+  tenants = {
+    "<tenant id from DataHub>" = "<external id from DataHub>"
+  }
 }
 ```
 
 Then paste the outputs `deployer_role_arn`, `runtime_arn`, `stable_endpoint_arn`, `previous_endpoint_arn` and `foundation_version` into the account linking page. See [example/](example) for a full configuration, including a run-as role.
 
 The identity applying the module needs permission to create everything above: IAM roles and managed policies with names, AgentCore runtimes, endpoints and resource policies, and (for Transaction Search) CloudWatch Logs resource policies and X-Ray settings.
+
+### Tenants
+
+`tenants` maps each DataHub tenant this install serves to the external id DataHub issued for its link to this account and region. Both are on DataHub's account linking page.
+
+- **Isolation.** The deployer role's trust has one statement per tenant, pairing that tenant's external id with its `tenant` session tag. A DataHub session for one tenant can't assume the role with another tenant's external id. The invoke policies allow only sessions tagged with a listed tenant.
+- **Adding or removing a tenant** updates the deployer role's trust and the three invoke policies in place. Nothing is replaced, and the other tenants' links keep working.
+- **No tenants.** `tenants` may be empty. The foundation is installed, but nobody can assume the deployer role or invoke the runtime until you add a tenant.
+- **How many.** Each tenant adds about 330 characters to the deployer role's trust policy. IAM's default quota is 2048 characters, about five tenants; raise "Role trust policy length" in Service Quotas (at most 4096, about eleven tenants) for more. The module fails at plan past 4096.
+- **`tenant_id` and `external_id`** are the one-tenant form from earlier releases. They still work and render exactly what they did, so an existing install plans with no changes. Moving the tenant into `tenants` changes nothing either. Don't list one tenant in both.
 
 ### Installing before the runtime
 
@@ -66,7 +77,7 @@ This release creates a `PUBLIC` runtime only. `network_mode = "VPC"` with `vpc_c
 ### Several regions or tenants
 
 - **Another region:** DataHub's base image is available in `us-west-2` only for now, and the runtime pulls it from its own region. Ask DataHub before installing in another region. Once the image is available there, apply the module again with a provider (or `region`) for that region and the `base_image_uri` DataHub gives you for it. Names include the region, so the same `name_prefix` works.
-- **Another tenant in the same account and region:** apply it again with another `name_prefix`. Each install has one `external_id` and one `tenant_id`.
+- **Another tenant in the same account and region:** add it to `tenants` and apply. One install serves every tenant in the account and region; don't install it again.
 
 ## Upgrading
 
@@ -75,6 +86,8 @@ When DataHub announces a new foundation version, bump the module `ref` to the re
 DataHub rolls the runtime's image after install, so the module ignores `base_image_uri` once the runtime exists: changing it neither rolls the runtime forward nor back. It only matters when the runtime is created.
 
 Foundation version 4 adds `catalog_trust`. Leave it at its default, `"prod"`, which changes nothing on the runtime.
+
+This release adds `tenants`, so one install can serve several DataHub tenants. `tenant_id` and `external_id` still work and plan with no changes. To serve another tenant, move to `tenants` and add it (see [Tenants](#tenants)).
 
 ## Tags
 
@@ -89,7 +102,7 @@ Foundation version 4 adds `catalog_trust`. Leave it at its default, `"prod"`, wh
 
 ## Tests
 
-`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, that the boundary allows exactly the execution role's actions, and the rejection of `VPC`, a bad tag, and a base image outside DataHub's registry in the install region.
+`terraform init -backend=false && terraform test` runs [tests/plan.tftest.hcl](tests/plan.tftest.hcl) against a mocked AWS provider (no AWS access needed): with and without `base_image_uri`, that the boundary allows exactly the execution role's actions, that `tenant_id`/`external_id` render the deployer trust exactly as before, one trust statement per tenant in `tenants` and none with no tenants, and the rejection of `VPC`, a bad tag, a base image outside DataHub's registry in the install region, a shared external id, a tenant in both forms, and too many tenants for the trust policy.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -139,14 +152,15 @@ No modules.
 | <a name="input_agent_image_registry_account_id"></a> [agent\_image\_registry\_account\_id](#input\_agent\_image\_registry\_account\_id) | DataHub's image registry account. The execution role and its boundary may pull its data-agents/universal image in this region. Change it only when DataHub asks; empty allows no cross-account pulls and needs base\_image\_uri unset. | `string` | `"795586375822"` | no |
 | <a name="input_base_image_uri"></a> [base\_image\_uri](#input\_base\_image\_uri) | DataHub's base image for the universal runtime, by digest (<registry>.dkr.ecr.<region>.amazonaws.com/data-agents/universal@sha256:<digest>), as shown on DataHub's account linking page. Used only when the runtime is created: afterwards DataHub rolls the image through the deployer role, and the module ignores changes to this value (it never rolls the image back or forward). Leave null to install the foundation without the runtime (for example, before DataHub's image is available); setting it later creates the runtime, and unsetting it again deletes the runtime. | `string` | `null` | no |
 | <a name="input_catalog_trust"></a> [catalog\_trust](#input\_catalog\_trust) | Which catalog signing keys the universal runtime trusts (UNIVERSAL\_AGENT\_CATALOG\_TRUST). Leave "prod": "staging" is for DataHub's own staging accounts, whose runtimes DataHub rolls onto its staging base image. | `string` | `"prod"` | no |
-| <a name="input_datahub_manager_role_arn"></a> [datahub\_manager\_role\_arn](#input\_datahub\_manager\_role\_arn) | ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with external\_id) and invoke the universal runtime's stable and previous endpoints. | `string` | n/a | yes |
+| <a name="input_datahub_manager_role_arn"></a> [datahub\_manager\_role\_arn](#input\_datahub\_manager\_role\_arn) | ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with a tenant's external id) and invoke the universal runtime's stable and previous endpoints. | `string` | n/a | yes |
 | <a name="input_enable_transaction_search"></a> [enable\_transaction\_search](#input\_enable\_transaction\_search) | Send X-Ray spans to CloudWatch Logs (Transaction Search) so AgentCore traces show in CloudWatch. One setting per account and region: leave false if something else already configures it. Turning it off again doesn't reset X-Ray; see the README's Uninstalling section. | `bool` | `false` | no |
-| <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External ID DataHub presents when it assumes the deployer role, as shown on DataHub's account linking page. It identifies this account link (confused-deputy protection); it is not a secret and is visible in the role's trust policy. | `string` | n/a | yes |
-| <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefix for everything the module creates. The runtime is named "<prefix>\_universal"; IAM names and paths start with "/<prefix>/<region>/". A second install in the same account and region needs another prefix. | `string` | `"dpa"` | no |
+| <a name="input_external_id"></a> [external\_id](#input\_external\_id) | Deprecated: use tenants. External ID of the one tenant this install serves, with tenant\_id. Kept so installs from before tenants plan with no changes. | `string` | `null` | no |
+| <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefix for everything the module creates. The runtime is named "<prefix>\_universal"; IAM names and paths start with "/<prefix>/<region>/". Install once per account and region: one install serves every tenant in tenants. | `string` | `"dpa"` | no |
 | <a name="input_network_mode"></a> [network\_mode](#input\_network\_mode) | Network mode of the universal runtime: PUBLIC, or VPC with vpc\_config. This release supports PUBLIC only. | `string` | `"PUBLIC"` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region to install into. Defaults to the provider's region. Install once per region; several regions can share one name\_prefix. | `string` | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags for every resource the module creates, on top of the provider's default\_tags. IAM accepts only letters, digits, spaces and \_ . : / = + - @ in tag keys and values. | `map(string)` | `{}` | no |
-| <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | DataHub tenant this account serves, as shown on DataHub's account linking page. DataHub may invoke the universal runtime only from a session tagged with this tenant. | `string` | n/a | yes |
+| <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | Deprecated: use tenants. DataHub tenant this install serves, with external\_id. Kept so installs from before tenants plan with no changes. | `string` | `null` | no |
+| <a name="input_tenants"></a> [tenants](#input\_tenants) | DataHub tenants this install serves: tenant id => external id, both as shown on DataHub's account linking page. Each tenant's DataHub may assume the deployer role only with its own external id, and invoke the universal runtime only from a session tagged with its own tenant. Adding or removing a tenant updates the deployer role's trust and the invoke policies in place. May be empty: the foundation is then installed, but DataHub can neither assume the deployer role nor invoke the runtime until a tenant is added. | `map(string)` | `{}` | no |
 | <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts for the universal runtime and its endpoints. A V2 runtime takes a few minutes to become ready; AgentCore's deletes may take much longer. | <pre>object({<br/>    create = optional(string, "60m")<br/>    update = optional(string, "60m")<br/>    delete = optional(string, "130m")<br/>  })</pre> | `{}` | no |
 | <a name="input_transaction_search_indexing_percentage"></a> [transaction\_search\_indexing\_percentage](#input\_transaction\_search\_indexing\_percentage) | Percentage of spans Transaction Search indexes, when enable\_transaction\_search is true. | `number` | `1` | no |
 | <a name="input_vpc_config"></a> [vpc\_config](#input\_vpc\_config) | Subnets and security groups for the universal runtime when network\_mode is VPC. The subnets need a route to the AWS APIs AgentCore uses (Bedrock, ECR, CloudWatch Logs, STS) and to your DataHub instance. | <pre>object({<br/>    subnet_ids         = list(string)<br/>    security_group_ids = list(string)<br/>  })</pre> | `null` | no |

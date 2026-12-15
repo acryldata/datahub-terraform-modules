@@ -1,5 +1,5 @@
 variable "datahub_manager_role_arn" {
-  description = "ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with external_id) and invoke the universal runtime's stable and previous endpoints."
+  description = "ARN of DataHub's data-agents manager role, as shown on DataHub's account linking page. It may assume the deployer role (with a tenant's external id) and invoke the universal runtime's stable and previous endpoints."
   type        = string
 
   validation {
@@ -8,23 +8,50 @@ variable "datahub_manager_role_arn" {
   }
 }
 
-variable "external_id" {
-  description = "External ID DataHub presents when it assumes the deployer role, as shown on DataHub's account linking page. It identifies this account link (confused-deputy protection); it is not a secret and is visible in the role's trust policy."
-  type        = string
+variable "tenants" {
+  description = "DataHub tenants this install serves: tenant id => external id, both as shown on DataHub's account linking page. Each tenant's DataHub may assume the deployer role only with its own external id, and invoke the universal runtime only from a session tagged with its own tenant. Adding or removing a tenant updates the deployer role's trust and the invoke policies in place. May be empty: the foundation is then installed, but DataHub can neither assume the deployer role nor invoke the runtime until a tenant is added."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for t in keys(var.tenants) : can(regex("^[a-z0-9-]{1,63}$", t))])
+    error_message = "tenants keys (tenant ids) must be 1-63 lowercase letters, digits or hyphens."
+  }
 
   validation {
     # sts:ExternalId allows 2-1224 characters from this set.
-    condition     = length(var.external_id) >= 2 && length(var.external_id) <= 1224 && can(regex("^[\\w+=,.@:/-]+$", var.external_id))
+    condition     = alltrue([for e in values(var.tenants) : length(e) >= 2 && length(e) <= 1224 && can(regex("^[\\w+=,.@:/-]+$", e))])
+    error_message = "tenants values (external ids) must be 2-1224 characters of letters, digits and +=,.@:/-_."
+  }
+
+  # DataHub issues every account link an external id of its own, so a repeat is a
+  # copy-paste mistake.
+  validation {
+    condition     = length(distinct(values(var.tenants))) == length(var.tenants)
+    error_message = "tenants must not give two tenants the same external id."
+  }
+}
+
+variable "external_id" {
+  description = "Deprecated: use tenants. External ID of the one tenant this install serves, with tenant_id. Kept so installs from before tenants plan with no changes."
+  type        = string
+  default     = null
+
+  validation {
+    # sts:ExternalId allows 2-1224 characters from this set.
+    condition     = var.external_id == null || try(length(var.external_id) >= 2 && length(var.external_id) <= 1224 && can(regex("^[\\w+=,.@:/-]+$", var.external_id)), false)
     error_message = "external_id must be 2-1224 characters of letters, digits and +=,.@:/-_."
   }
 }
 
 variable "tenant_id" {
-  description = "DataHub tenant this account serves, as shown on DataHub's account linking page. DataHub may invoke the universal runtime only from a session tagged with this tenant."
+  description = "Deprecated: use tenants. DataHub tenant this install serves, with external_id. Kept so installs from before tenants plan with no changes."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^[a-z0-9-]{1,63}$", var.tenant_id))
+    condition     = var.tenant_id == null || can(regex("^[a-z0-9-]{1,63}$", var.tenant_id))
     error_message = "tenant_id must be 1-63 lowercase letters, digits or hyphens."
   }
 }
@@ -53,7 +80,7 @@ variable "catalog_trust" {
 }
 
 variable "name_prefix" {
-  description = "Prefix for everything the module creates. The runtime is named \"<prefix>_universal\"; IAM names and paths start with \"/<prefix>/<region>/\". A second install in the same account and region needs another prefix."
+  description = "Prefix for everything the module creates. The runtime is named \"<prefix>_universal\"; IAM names and paths start with \"/<prefix>/<region>/\". Install once per account and region: one install serves every tenant in tenants."
   type        = string
   default     = "dpa"
 

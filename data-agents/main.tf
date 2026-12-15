@@ -38,5 +38,14 @@ locals {
   # The manager role's account, trusted as "<account>:root" and matched by ARN.
   manager_account_id = split(":", var.datahub_manager_role_arn)[4]
 
+  # Tenant id => external id. tenant_id/external_id are the one-tenant form from
+  # before tenants; the checks resource rejects using both for one tenant.
+  legacy_tenant = var.tenant_id == null ? [] : [var.tenant_id]
+  tenants = merge(
+    { for t in local.legacy_tenant : t => var.external_id },
+    var.tenants,
+  )
+  tenant_ids = sort(keys(local.tenants))
+
   tags = var.tags
 }
