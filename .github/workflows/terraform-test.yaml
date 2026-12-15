@@ -1,0 +1,129 @@
+name: Terraform test
+
+# Runs `terraform test` in every module that ships native tests (*.tftest.hcl
+# in the module root or its tests/ dir). Tests use mock providers and
+# `command = plan`, so no cloud credentials are needed.
+#
+# Every module with tests runs on every change: the suite takes well under a
+# minute, so a changed-modules filter would add complexity (and miss modules
+# affected through local `../` module references) for little gain.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    name: Discover modules with tests
+    outputs:
+      modules: ${{ steps.find.outputs.modules }}
+      terraform_version: ${{ steps.version.outputs.terraform_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout source code
+        with:
+          persist-credentials: false
+
+      - name: Read Terraform version from mise.toml
+        id: version
+        run: |
+          version=$(sed -nE 's/^terraform[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' mise.toml)
+          if [ -z "$version" ]; then
+            echo "::error file=mise.toml::could not read the terraform version"
+            exit 1
+          fi
+          echo "terraform_version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Find modules with tests
+        id: find
+        run: |
+          dirs=()
+          bad=0
+          while IFS= read -r f; do
+            dir=$(dirname "$f")
+            # terraform test only looks in the module root and its tests/ dir.
+            if [ "$(basename "$dir")" = "tests" ]; then
+              dir=$(dirname "$dir")
+            elif ! ls "$dir"/*.tf >/dev/null 2>&1; then
+              echo "::error file=$f::test file is neither in a module root nor its tests/ dir, so terraform test would not run it"
+              bad=1
+              continue
+            fi
+            dirs+=("${dir#./}")
+          done < <(find . -name '*.tftest.hcl' -not -path './.git/*' -not -path '*/.terraform/*')
+          [ "$bad" -eq 0 ] || exit 1
+          json=$(printf '%s\n' "${dirs[@]}" | LC_ALL=C sort -u | jq -Rc '[inputs | select(. != "")]' --null-input)
+          echo "Modules with tests: $json"
+          echo "modules=$json" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: discover
+    if: needs.discover.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    name: terraform test (${{ matrix.module }})
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.discover.outputs.modules) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    env:
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        name: Checkout source code
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        name: Setup Terraform
+        with:
+          terraform_version: ${{ needs.discover.outputs.terraform_version }}
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: terraform init -backend=false -input=false
+
+      - name: terraform test
+        run: terraform test
+
+  # One stable check name to require in branch protection: the matrix job
+  # names change as modules gain tests. Passes only if discovery and every
+  # test job succeeded.
+  test-summary:
+    needs: [discover, test]
+    if: always()
+    runs-on: ubuntu-latest
+    name: terraform test
+    permissions: {}
+    steps:
+      - name: Check test results
+        env:
+          DISCOVER_RESULT: ${{ needs.discover.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          MODULES: ${{ needs.discover.outputs.modules }}
+        run: |
+          echo "discover: $DISCOVER_RESULT, test: $TEST_RESULT"
+          if [ "$DISCOVER_RESULT" != "success" ]; then
+            echo "::error::discovering modules with tests did not succeed ($DISCOVER_RESULT)"
+            exit 1
+          fi
+          if [ "$TEST_RESULT" = "success" ]; then
+            exit 0
+          fi
+          if [ "$TEST_RESULT" = "skipped" ] && [ "$MODULES" = "[]" ]; then
+            echo "no modules with tests"
+            exit 0
+          fi
+          echo "::error::terraform test did not succeed ($TEST_RESULT); see the 'terraform test (…)' jobs"
+          exit 1
