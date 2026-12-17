@@ -1,0 +1,20 @@
+# Dependabot version updates for GitHub Actions only.
+# Options: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    # "/" covers .github/workflows. Use `directories: ["/", "/.github/actions/*"]`
+    # instead if composite actions are ever added under .github/actions/.
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Wait 7 days after a release before proposing it (supply-chain mitigation).
+    cooldown:
+      default-days: 7
+    # Custom labels replace Dependabot's defaults, so keep those and add
+    # gha-upgrade, which marks automated GitHub Actions upgrade PRs.
+    labels:
+      - "dependencies"
+      - "github_actions"
+      - "gha-upgrade"
