@@ -145,3 +145,33 @@ variable "timeouts" {
   })
   default = {}
 }
+
+variable "enable_sandbox" {
+  description = "Create the sandbox where agents run code: a locked VPC (no DNS, no gateways, endpoints or peering, a security group without rules) and one AgentCore Code Interpreter in it, with no execution role. The universal runtime's execution role may then start, use and stop sessions of that interpreter only. Needs base_image_uri."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "sandbox_vpc_cidr" {
+  description = "IPv4 CIDR of the sandbox VPC, when enable_sandbox is true. Split in half between its two subnets. The VPC has no route out or in, so it may overlap your other networks."
+  type        = string
+  default     = "10.255.0.0/24"
+  nullable    = false
+
+  validation {
+    condition     = can(cidrsubnet(var.sandbox_vpc_cidr, 1, 1)) && try(tonumber(split("/", var.sandbox_vpc_cidr)[1]) >= 16 && tonumber(split("/", var.sandbox_vpc_cidr)[1]) <= 27, false)
+    error_message = "sandbox_vpc_cidr must be an IPv4 CIDR between /16 and /27."
+  }
+}
+
+variable "sandbox_availability_zone_ids" {
+  description = "The two Availability Zone IDs (such as usw2-az1, not zone names) for the sandbox subnets, when enable_sandbox is true. Leave null for the first two zones AgentCore supports in the region. Set it in a region the module doesn't know yet, or to choose other supported zones."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition     = var.sandbox_availability_zone_ids == null || try(length(var.sandbox_availability_zone_ids) == 2 && length(distinct(var.sandbox_availability_zone_ids)) == 2, false)
+    error_message = "sandbox_availability_zone_ids must be two different Availability Zone IDs."
+  }
+}

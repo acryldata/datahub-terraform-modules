@@ -73,6 +73,152 @@ run "with_runtime" {
     condition     = aws_bedrockagentcore_agent_runtime.universal[0].environment_variables == null
     error_message = "By default (catalog_trust prod) the runtime should set no environment variables."
   }
+  assert {
+    condition = (
+      length(aws_vpc.sandbox) == 0 &&
+      length(aws_subnet.sandbox) == 0 &&
+      length(aws_default_route_table.sandbox) == 0 &&
+      length(aws_default_security_group.sandbox) == 0 &&
+      length(aws_security_group.sandbox) == 0 &&
+      length(aws_bedrockagentcore_code_interpreter.sandbox) == 0
+    )
+    error_message = "By default no sandbox VPC, subnets, security groups or interpreter should be planned."
+  }
+  assert {
+    condition     = output.sandbox_code_interpreter_id == null && output.sandbox_code_interpreter_arn == null && output.sandbox_vpc_id == null && output.sandbox_security_group_id == null && length(output.sandbox_subnet_ids) == 0
+    error_message = "By default the sandbox outputs should be null or empty."
+  }
+  assert {
+    condition = alltrue([
+      for s in concat(
+        jsondecode(aws_iam_role_policy.universal_exec[0].policy).Statement,
+        jsondecode(aws_iam_policy.agent_exec_boundary[0].policy).Statement,
+      ) : !strcontains(jsonencode(s.Action), "bedrock-agentcore:")
+    ])
+    error_message = "By default the execution role and its boundary should allow no AgentCore action."
+  }
+}
+
+run "with_sandbox" {
+  command = plan
+
+  variables {
+    base_image_uri = "795586375822.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    enable_sandbox = true
+  }
+
+  # The interpreter's id and ARN are known only after apply; give the plan values
+  # so the policies and the tag built from them can be checked.
+  override_resource {
+    target          = aws_bedrockagentcore_code_interpreter.sandbox[0]
+    override_during = plan
+    values = {
+      code_interpreter_id  = "dpa_sandbox-abcdefghij"
+      code_interpreter_arn = "arn:aws:bedrock-agentcore:us-west-2:123456789012:code-interpreter-custom/dpa_sandbox-abcdefghij"
+    }
+  }
+
+  assert {
+    condition     = aws_vpc.sandbox[0].enable_dns_support == false && aws_vpc.sandbox[0].enable_dns_hostnames == false && aws_vpc.sandbox[0].cidr_block == "10.255.0.0/24" && aws_vpc.sandbox[0].assign_generated_ipv6_cidr_block != true
+    error_message = "The sandbox VPC should have DNS support and hostnames off and no IPv6 block."
+  }
+  assert {
+    condition = (
+      aws_subnet.sandbox[*].availability_zone_id == ["usw2-az1", "usw2-az2"] &&
+      aws_subnet.sandbox[*].cidr_block == ["10.255.0.0/25", "10.255.0.128/25"] &&
+      alltrue([for s in aws_subnet.sandbox : s.map_public_ip_on_launch == false])
+    )
+    error_message = "The sandbox should have two private subnets in the first two zones AgentCore supports in us-west-2."
+  }
+  assert {
+    condition = (
+      length(aws_security_group.sandbox[0].ingress) == 0 && length(aws_security_group.sandbox[0].egress) == 0 &&
+      length(aws_default_security_group.sandbox[0].ingress) == 0 && length(aws_default_security_group.sandbox[0].egress) == 0 &&
+      length(aws_default_route_table.sandbox[0].route) == 0
+    )
+    error_message = "Neither security group of the sandbox VPC should have a rule, and its route table no route."
+  }
+  assert {
+    condition = (
+      aws_bedrockagentcore_code_interpreter.sandbox[0].name == "dpa_sandbox" &&
+      aws_bedrockagentcore_code_interpreter.sandbox[0].execution_role_arn == null &&
+      aws_bedrockagentcore_code_interpreter.sandbox[0].network_configuration[0].network_mode == "VPC" &&
+      length(aws_bedrockagentcore_code_interpreter.sandbox[0].network_configuration[0].vpc_config) == 1
+    )
+    error_message = "The sandbox interpreter should be in VPC mode, with no execution role."
+  }
+  # The same statement in the role's policy and in its boundary: the four session
+  # actions, on the one interpreter.
+  assert {
+    condition = [
+      for s in jsondecode(aws_iam_role_policy.universal_exec[0].policy).Statement : s if s.Sid == "UseTheSandboxInterpreter"
+      ] == [{
+        Sid      = "UseTheSandboxInterpreter"
+        Effect   = "Allow"
+        Action   = ["bedrock-agentcore:StartCodeInterpreterSession", "bedrock-agentcore:InvokeCodeInterpreter", "bedrock-agentcore:GetCodeInterpreterSession", "bedrock-agentcore:StopCodeInterpreterSession"]
+        Resource = "arn:aws:bedrock-agentcore:us-west-2:123456789012:code-interpreter-custom/dpa_sandbox-abcdefghij"
+    }]
+    error_message = "The execution role should start, invoke, get and stop sessions on the sandbox interpreter's ARN only."
+  }
+  assert {
+    condition = (
+      [for s in jsondecode(aws_iam_policy.agent_exec_boundary[0].policy).Statement : s if s.Sid == "UseTheSandboxInterpreter"] ==
+      [for s in jsondecode(aws_iam_role_policy.universal_exec[0].policy).Statement : s if s.Sid == "UseTheSandboxInterpreter"]
+    )
+    error_message = "The boundary should carry the same sandbox statement as the execution role's policy."
+  }
+  assert {
+    condition = (
+      toset(flatten([for s in jsondecode(aws_iam_role_policy.universal_exec[0].policy).Statement : s.Action])) ==
+      toset(flatten([for s in jsondecode(aws_iam_policy.agent_exec_boundary[0].policy).Statement : s.Action]))
+    )
+    error_message = "With the sandbox, the boundary's actions should still be exactly the execution role's."
+  }
+  assert {
+    condition     = aws_iam_role.deployer.tags["dpa:sandbox-interpreter-id"] == "dpa_sandbox-abcdefghij" && output.sandbox_code_interpreter_id == "dpa_sandbox-abcdefghij"
+    error_message = "The deployer role should carry the sandbox interpreter's id."
+  }
+  assert {
+    condition     = !strcontains(aws_iam_policy.deployer.policy, "CodeInterpreter")
+    error_message = "The deployer should get no interpreter permission."
+  }
+}
+
+run "sandbox_in_chosen_zones" {
+  command = plan
+
+  variables {
+    base_image_uri                = "795586375822.dkr.ecr.us-west-2.amazonaws.com/data-agents/universal@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    enable_sandbox                = true
+    sandbox_vpc_cidr              = "192.168.0.0/26"
+    sandbox_availability_zone_ids = ["usw2-az3", "usw2-az1"]
+  }
+
+  assert {
+    condition     = aws_subnet.sandbox[*].availability_zone_id == ["usw2-az3", "usw2-az1"] && aws_subnet.sandbox[*].cidr_block == ["192.168.0.0/27", "192.168.0.32/27"]
+    error_message = "The sandbox subnets should use the given zones and halves of the given CIDR."
+  }
+}
+
+run "sandbox_without_runtime_is_rejected" {
+  command = plan
+
+  variables {
+    enable_sandbox = true
+  }
+
+  expect_failures = [terraform_data.checks]
+}
+
+run "sandbox_with_one_zone_is_rejected" {
+  command = plan
+
+  variables {
+    enable_sandbox                = true
+    sandbox_availability_zone_ids = ["usw2-az1"]
+  }
+
+  expect_failures = [var.sandbox_availability_zone_ids]
 }
 
 run "staging_catalog_trust" {
