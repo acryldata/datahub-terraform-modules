@@ -107,7 +107,7 @@ Foundation version 4 adds `catalog_trust`. Leave it at its default, `"prod"`, wh
 `terraform destroy` deletes what the module created. A few things stay:
 
 - **The runtime's log groups** (`/aws/bedrock-agentcore/runtimes/<p>_universal-*`), which AgentCore creates. Delete them yourself.
-- **The sandbox's network interfaces**, for a while. AgentCore creates them in the sandbox subnets and removes them some time after the interpreter is deleted. Until then the subnets and the security group can't be deleted, so a destroy (or setting `enable_sandbox = false`) may need a second run.
+- **The sandbox's network interfaces**, for a while. AgentCore creates them in the sandbox subnets, and AWS can keep them attached for hours after the interpreter is deleted (more than four hours in our testing). Until AWS releases them, deleting the subnets and the security group fails, so a destroy (or setting `enable_sandbox = false`) deletes the interpreter and then stops there. Run it again once AWS has released them. Don't force-detach them.
 - **Transaction Search**, if it was on. The provider can't undo the X-Ray settings, so destroying the module (or setting `enable_transaction_search = false`) only removes the log resource policy, and X-Ray keeps sending spans to CloudWatch Logs without permission to write them. Turn it back off first, unless something else in the account uses it: `aws xray update-trace-segment-destination --destination XRay`.
 
 ## Tests
