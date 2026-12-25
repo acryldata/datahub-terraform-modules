@@ -1,5 +1,6 @@
 # Installs DataHub's data agents foundation: the IAM roles and policies, the
-# universal AgentCore runtime with its endpoints, and optionally Transaction Search.
+# universal AgentCore runtime with its endpoints, and optionally Transaction Search
+# and the sandbox where agents run code.
 data "aws_region" "current" {
   region = var.region
 }

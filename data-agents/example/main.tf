@@ -21,6 +21,10 @@ module "data_agents" {
   tenant_id                = local.datahub.tenant_id
   base_image_uri           = local.datahub.base_image_uri
 
+  # Optional: a sandbox where agents run code, with no AWS role and no network.
+  # It adds a locked VPC and one AgentCore Code Interpreter. See the README.
+  # enable_sandbox = true
+
   tags = {
     owner = "data-platform"
   }

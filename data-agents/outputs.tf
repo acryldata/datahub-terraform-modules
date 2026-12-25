@@ -42,3 +42,28 @@ output "agent_exec_boundary_arn" {
   description = "ARN of the permissions boundary that caps the universal runtime's execution role. Not meant for run-as roles: it allows no access to your data. Null without base_image_uri."
   value       = local.runtime ? aws_iam_policy.agent_exec_boundary[0].arn : null
 }
+
+output "sandbox_code_interpreter_id" {
+  description = "ID of the sandbox's Code Interpreter. Also the deployer role's dpa:sandbox-interpreter-id tag. Null without enable_sandbox."
+  value       = local.sandbox ? aws_bedrockagentcore_code_interpreter.sandbox[0].code_interpreter_id : null
+}
+
+output "sandbox_code_interpreter_arn" {
+  description = "ARN of the sandbox's Code Interpreter, the only one the universal runtime's execution role may use. Null without enable_sandbox."
+  value       = local.sandbox ? aws_bedrockagentcore_code_interpreter.sandbox[0].code_interpreter_arn : null
+}
+
+output "sandbox_vpc_id" {
+  description = "ID of the sandbox's locked VPC. Null without enable_sandbox."
+  value       = local.sandbox ? aws_vpc.sandbox[0].id : null
+}
+
+output "sandbox_subnet_ids" {
+  description = "IDs of the sandbox VPC's two private subnets. Empty without enable_sandbox."
+  value       = aws_subnet.sandbox[*].id
+}
+
+output "sandbox_security_group_id" {
+  description = "ID of the sandbox interpreter's security group, which has no rules. Null without enable_sandbox."
+  value       = local.sandbox ? aws_security_group.sandbox[0].id : null
+}

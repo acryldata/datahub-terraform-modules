@@ -77,9 +77,11 @@ locals {
         Resource = "${local.iam_prefix}:role${local.iam_path}run-as/*"
       },
     ],
+    # The sandbox's one interpreter (sandbox.tf), when enable_sandbox is set.
+    local.sandbox_statements,
   )
 
-  universal_exec_statements = [
+  universal_exec_statements = concat([
     # AgentCore pulls the image with this role, on create, on every update and
     # when it refreshes the image.
     {
@@ -137,7 +139,7 @@ locals {
       Action   = "sts:AssumeRole"
       Resource = "${local.iam_prefix}:role${local.iam_path}run-as/*"
     },
-  ]
+  ], local.sandbox_statements)
 
   deployer_actions = [
     "bedrock-agentcore:UpdateAgentRuntime",
@@ -168,7 +170,8 @@ locals {
       Resource  = local.universal_exec_role_arn
       Condition = { StringEquals = { "iam:PassedToService" = "bedrock-agentcore.amazonaws.com" } }
     },
-    # The foundation version and the universal runtime id are tags on this role.
+    # The foundation version, the universal runtime id and the sandbox interpreter id
+    # are tags on this role.
     {
       Sid      = "ReadOwnVersion"
       Effect   = "Allow"
@@ -279,6 +282,8 @@ resource "aws_iam_role" "deployer" {
     local.tags,
     { "dpa:foundation-version" = local.foundation_version },
     local.runtime ? { "dpa:universal-runtime-id" = aws_bedrockagentcore_agent_runtime.universal[0].agent_runtime_id } : {},
+    # How DataHub finds the sandbox: no tag, no sandbox.
+    local.sandbox ? { "dpa:sandbox-interpreter-id" = aws_bedrockagentcore_code_interpreter.sandbox[0].code_interpreter_id } : {},
   )
 }
 
@@ -293,6 +298,15 @@ resource "terraform_data" "checks" {
     precondition {
       condition     = !local.vpc
       error_message = "This release supports network_mode = \"PUBLIC\" only. VPC mode needs a later release."
+    }
+    # The sandbox is used by the universal runtime's execution role.
+    precondition {
+      condition     = !local.sandbox || local.runtime
+      error_message = "enable_sandbox needs base_image_uri: the sandbox is for the universal runtime."
+    }
+    precondition {
+      condition     = !local.sandbox || length(local.sandbox_zone_ids) == 2
+      error_message = "enable_sandbox needs two Availability Zone IDs that AgentCore supports in ${local.region}: set sandbox_availability_zone_ids."
     }
   }
 }
